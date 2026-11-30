@@ -18,7 +18,7 @@ Related guides: [Install](INSTALL_DEB.md) · [Uninstall](UNINSTALL_DEB.md)
    sudo apt-get install ./beatnik-hardware-api_${VERSION}_all.deb
    ```
 
-dpkg replaces the files in `/opt/beatnik-hardware-api`, and the post-install script reloads systemd and restarts the service. No manual stop or start is needed.
+dpkg replaces the files in `/opt/beatnik-hardware-api`, and the post-install script reloads systemd and restarts the service. No manual stop or start is needed. If the update hangs, see [If the install hangs](INSTALL_DEB.md#if-the-install-hangs).
 
 ## Verify
 

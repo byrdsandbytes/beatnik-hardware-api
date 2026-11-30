@@ -149,12 +149,91 @@ Then continue with [step 5](#5-install-and-start-the-services).
 
 ## Going back to the Debian package
 
-1. Stop and remove the source build and its service files:
-   ```bash
-   sudo systemctl disable --now --no-block beatnik-hardware.service camilladsp.service camilladsp-preamp.service
-   sudo rm -f /etc/systemd/system/beatnik-hardware.service /etc/systemd/system/camilladsp.service /etc/systemd/system/camilladsp-preamp.service
-   sudo systemctl daemon-reload
-   sudo rm -rf /opt/beatnik-hardware-api
-   ```
-   Remove the service files first. Otherwise `apt` asks whether to keep or replace them during the install.
-2. Install the package as described in [INSTALL_DEB.md](INSTALL_DEB.md#install).
+When you are done testing, remove everything the source build added, then install the released package again.
+
+### 1. Stop and disable the services
+
+```bash
+sudo systemctl disable --now beatnik-hardware.service camilladsp.service camilladsp-preamp.service
+```
+
+Stopping does not hang, unlike starting, so `--no-block` is not needed here. Wait for the command to return, so the services are stopped before you delete their files.
+
+### 2. Remove the service files
+
+```bash
+sudo rm -f /etc/systemd/system/beatnik-hardware.service \
+           /etc/systemd/system/camilladsp.service \
+           /etc/systemd/system/camilladsp-preamp.service
+sudo rm -rf /etc/systemd/system/beatnik-hardware.service.d
+sudo systemctl daemon-reload
+sudo systemctl reset-failed
+```
+
+Remove these before installing the package. If they are still there, `apt` asks during the install whether to keep your version or use the package's version.
+
+### 3. Remove the source build
+
+```bash
+sudo rm -rf /opt/beatnik-hardware-api
+```
+
+This deletes the clone, including `.git`, `node_modules` with the development dependencies, and `dist`.
+
+### 4. Remove other development leftovers
+
+These are optional, but they free space on small SD cards:
+
+```bash
+rm -rf ~/.npm/_cacache                                # npm download cache from npm ci
+sudo rm -f /etc/avahi/services/beatnik-hardware.service   # mDNS file, normally removed on a clean stop
+```
+
+If you built on another machine and copied the files over, there is nothing else to clean up on the Pi.
+
+### 5. Decide what to do with the CamillaDSP configs
+
+The configs in `/var/lib/beatnik-hardware-api/camilladsp` are not part of the build, so they stay. The package keeps them as they are and only adds files that are missing. That has two consequences:
+
+- Configs that your branch added or changed are kept.
+- The active config still contains the playback device written by the branch.
+
+To start again from the configs that ship with the package, delete the folder. The package copies its configs back on the next start, and you then need to select a config again in the app:
+
+```bash
+sudo rm -rf /var/lib/beatnik-hardware-api/camilladsp
+```
+
+`/boot/firmware/config.txt` is not changed either. It keeps the soundcard you last applied.
+
+### 6. Install the package
+
+Download the release and install it, as described in [INSTALL_DEB.md](INSTALL_DEB.md#install):
+
+```bash
+VERSION=0.8.0   # replace with the release you want
+wget https://github.com/byrdsandbytes/beatnik-hardware-api/releases/download/v${VERSION}/beatnik-hardware-api_${VERSION}_all.deb
+sudo apt-get install ./beatnik-hardware-api_${VERSION}_all.deb
+rm beatnik-hardware-api_${VERSION}_all.deb
+```
+
+The install script enables and starts all three services. If the install hangs, see [If the install hangs](INSTALL_DEB.md#if-the-install-hangs).
+
+### 7. Apply the soundcard again
+
+Select your soundcard once more in the app, or apply it with the API. The released version then writes its own playback device into the CamillaDSP config:
+
+```bash
+curl -X POST http://localhost:3000/api/hardware/apply -H 'Content-Type: application/json' -d '{"hatId":"<your-soundcard-id>"}'
+```
+
+Reboot if the API reports `"rebootRequired": true` and the soundcard is different from before.
+
+### 8. Verify
+
+```bash
+dpkg -l beatnik-hardware-api                     # state "ii" and the version you installed
+ls /opt/beatnik-hardware-api                     # dist, node_modules, package.json, camilladsp; no .git
+systemctl status beatnik-hardware.service camilladsp.service --no-pager
+curl http://localhost:3000/api/hardware/status
+```
