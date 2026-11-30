@@ -1,6 +1,6 @@
 # Beatnik Hardware API: Build from Source
 
-This guide is for developers who want to build, run, and modify the Beatnik Hardware API from source. For a regular production install, use the [Installation & Updating Guide](INSTALL.md) instead.
+This guide is for developers who want to build, run, and modify the Beatnik Hardware API from source. For a regular production install, use the [Installation & Updating Guide](INSTALL.md) instead. To test a branch on a Pi that has the Debian package installed, follow [Testing a Branch on a Pi](TESTING_A_BRANCH.md).
 
 ---
 

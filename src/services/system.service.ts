@@ -95,7 +95,7 @@ async function getTemperature(): Promise<number | null> {
 /**
  * Helper to get Raspberry Pi model information
  */
-async function getPiModel(): Promise<string> {
+export async function getPiModel(): Promise<string> {
   try {
     // Try to read device tree model (standard on Pi)
     const modelPath = '/proc/device-tree/model';
