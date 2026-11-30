@@ -1,6 +1,6 @@
 import fs from 'fs/promises';
 import { constants } from 'fs';
-import { SUPPORTED_HATS, HatProfile } from '../types/hats';
+import { SUPPORTED_HATS, HatProfile, isHdmiProfile } from '../types/hats';
 
 const CONFIG_PATH = process.env.CONFIG_PATH || '/boot/firmware/config.txt';
 
@@ -105,8 +105,8 @@ export class ConfigService {
         // Filter out noaudio
         let params = parts.slice(1).filter(p => p !== 'noaudio' && p !== '');
 
-        // If NOT rpi-hdmi0, we disable HDMI audio to avoid conflicts
-        if (hatId !== 'rpi-hdmi0') {
+        // If NOT an HDMI profile, we disable HDMI audio to avoid conflicts
+        if (!isHdmiProfile(hatId)) {
            params.push('noaudio');
         }
 

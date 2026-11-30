@@ -181,7 +181,18 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     name: 'Raspberry Pi HDMI 0',
     overlay: '# Beatnik HDMI0',
     camilla: {
+      // Not used as is: CamillaService.resolvePlaybackDevice picks vc4hdmi / vc4hdmi0 by name
       device: 'hdmi:1,0',
+      format: 'S16LE'
+    }
+  },
+  // Second HDMI port, only on boards where hasDualHdmi() is true
+  'rpi-hdmi1': {
+    id: 'rpi-hdmi1',
+    name: 'Raspberry Pi HDMI 1',
+    overlay: '# Beatnik HDMI1',
+    camilla: {
+      device: 'hdmi:CARD=vc4hdmi1,DEV=0',
       format: 'S16LE'
     }
   },
@@ -310,4 +321,16 @@ const MODELS_WITHOUT_HEADPHONE_JACK = [/Raspberry Pi 5/i, /Raspberry Pi [45]00/i
 
 export function hasHeadphoneJack(model: string): boolean {
   return !MODELS_WITHOUT_HEADPHONE_JACK.some((pattern) => pattern.test(model));
+}
+
+/**
+ * Pi models with two HDMI ports (ALSA cards vc4hdmi0 + vc4hdmi1). Single-port boards
+ * (Pi 3, Zero, CM4S) have one card named "vc4hdmi".
+ */
+export function hasDualHdmi(model: string): boolean {
+  return /Raspberry Pi ([45]|[45]00)\b|Compute Module [45](?!S)/i.test(model);
+}
+
+export function isHdmiProfile(hatId: string): boolean {
+  return hatId === 'rpi-hdmi0' || hatId === 'rpi-hdmi1';
 }
