@@ -3,6 +3,9 @@ Description=CamillaDSP
 # snapclient feeds CamillaDSP; the hardware API seeds the config directory
 Wants=snapclient.service beatnik-hardware.service
 After=snapclient.service beatnik-hardware.service
+# Keep retrying while the playback device is missing (sound driver still loading at boot,
+# USB DAC/stereo switched off) instead of giving up after 5 failed starts in 10s
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -11,7 +14,7 @@ User=root
 # Websocket on port 1234 for the GUI
 ExecStart=/usr/local/bin/camilladsp --address 0.0.0.0 --port 1234 /var/lib/beatnik-hardware-api/camilladsp/configs/client_config.yml
 Restart=always
-RestartSec=1
+RestartSec=3
 
 [Install]
 WantedBy=multi-user.target

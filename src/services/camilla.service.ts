@@ -178,6 +178,28 @@ export class CamillaService {
     }
 
     /**
+     * USB DACs get an ALSA card index that depends on enumeration order (Headphones,
+     * HDMI, Loopback, ...), so a fixed "hw:1,0" often points at the wrong card.
+     * Look up the USB-Audio card by its stable ALSA id instead.
+     */
+    private async resolvePlaybackDevice(hatId: string, fallback: string): Promise<string> {
+        if (hatId !== 'usb-dac') return fallback;
+
+        try {
+            const cards = await fs.readFile('/proc/asound/cards', 'utf-8');
+            // e.g. " 2 [Device         ]: USB-Audio - USB Audio Device"
+            const match = cards.match(/^\s*\d+\s+\[([^\]\s]+)\s*\]:\s*USB-Audio/m);
+            if (match) {
+                return `plughw:CARD=${match[1]},DEV=0`;
+            }
+            console.warn('[Camilla] No USB-Audio card found in /proc/asound/cards, using fallback device');
+        } catch (error) {
+            console.warn('[Camilla] Could not read /proc/asound/cards, using fallback device:', error);
+        }
+        return fallback;
+    }
+
+    /**
      * Patched die camilladsp.yml um das richtige Ausgabegerät zu setzen.
      * Behält alle Filter/Mixer Einstellungen bei.
      */
@@ -193,8 +215,10 @@ export class CamillaService {
             if (!config.devices) config.devices = {};
             if (!config.devices.playback) config.devices.playback = {};
 
+            const playbackDevice = await this.resolvePlaybackDevice(hatId, targetHat.camilla.device);
+
             // Update hardware parameters in devices.playback (correct location)
-            config.devices.playback.device = targetHat.camilla.device;
+            config.devices.playback.device = playbackDevice;
             config.devices.playback.format = targetHat.camilla.format;
 
             // Remove incorrect top-level playback if it exists (cleanup from previous bug)
@@ -208,7 +232,7 @@ export class CamillaService {
             const newYaml = yaml.dump(config, { lineWidth: -1 });
             await fs.writeFile(this.configPath, newYaml, 'utf-8');
 
-            console.log(`CamillaDSP updated for HAT: ${hatId} -> Device: ${targetHat.camilla.device}`);
+            console.log(`CamillaDSP updated for HAT: ${hatId} -> Device: ${playbackDevice}`);
 
         } catch (error) {
             console.error('Fehler beim Update der CamillaDSP Config:', error);

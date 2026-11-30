@@ -282,10 +282,15 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     name: 'Generic USB DAC',
     overlay: '# No overlay needed for USB',
     camilla: {
-      device: 'hw:1,0',
-      format: 'S16LE'
+      // Fallback only: the real card is resolved at runtime from /proc/asound/cards
+      // (see CamillaService.resolvePlaybackDevice). plughw lets ALSA convert
+      // format/rate/channels, since USB DACs differ in what they accept natively.
+      device: 'plughw:1,0',
+      format: 'S32LE'
     }
   },
+  // Uses the ALSA card id "Headphones" (stable, unlike the card index).
+  // Only exists on boards with a 3.5mm jack, see hasHeadphoneJack().
   'none': {
     id: 'none',
     name: 'No HAT (Headphone Jack)',
@@ -296,3 +301,13 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     }
   }
 };
+
+/**
+ * Pi models without an analog 3.5mm jack: the "Headphones" ALSA card never
+ * exists there, so the 'none' profile would leave CamillaDSP without output.
+ */
+const MODELS_WITHOUT_HEADPHONE_JACK = [/Raspberry Pi 5/i, /Raspberry Pi [45]00/i, /Zero/i, /Compute Module/i];
+
+export function hasHeadphoneJack(model: string): boolean {
+  return !MODELS_WITHOUT_HEADPHONE_JACK.some((pattern) => pattern.test(model));
+}
