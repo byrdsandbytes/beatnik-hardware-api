@@ -2,7 +2,8 @@ import { FastifyInstance } from 'fastify';
 import { ConfigService } from '../services/config.service';
 import { CamillaService, PREAMP_CAMILLA_OPTIONS } from '../services/camilla.service';
 import { DetectionService } from '../services/detection.service';
-import { SUPPORTED_HATS } from '../types/hats';
+import { SUPPORTED_HATS, hasHeadphoneJack, hasDualHdmi } from '../types/hats';
+import { getPiModel } from '../services/system.service';
 import { exec } from 'child_process';
 
 const configService = new ConfigService();
@@ -139,6 +140,20 @@ export async function audioRoutes(fastify: FastifyInstance) {
     
     if (!hatId || !SUPPORTED_HATS[hatId]) {
       return reply.code(400).send({ error: 'Invalid HAT ID' });
+    }
+
+    if (hatId === 'none') {
+      const model = await getPiModel();
+      if (!hasHeadphoneJack(model)) {
+        return reply.code(400).send({ error: `${model} has no headphone jack. Use a HAT, USB DAC or HDMI instead.` });
+      }
+    }
+
+    if (hatId === 'rpi-hdmi1') {
+      const model = await getPiModel();
+      if (!hasDualHdmi(model)) {
+        return reply.code(400).send({ error: `${model} has only one HDMI port. Use HDMI 0 instead.` });
+      }
     }
 
     try {

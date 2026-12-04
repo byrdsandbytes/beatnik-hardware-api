@@ -4,7 +4,8 @@ import path from 'path';
 import yaml from 'js-yaml';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { SUPPORTED_HATS } from '../types/hats';
+import { SUPPORTED_HATS, hasDualHdmi } from '../types/hats';
+import { getPiModel } from './system.service';
 
 // Configs shipped with this project (<install dir>/camilladsp); copied into CAMILLA_HOME on start
 const BUNDLED_CAMILLA_DIR = path.resolve(__dirname, '../../camilladsp');
@@ -178,6 +179,47 @@ export class CamillaService {
     }
 
     /**
+     * USB DACs get an ALSA card index that depends on enumeration order (Headphones,
+     * HDMI, Loopback, ...), so a fixed "hw:1,0" often points at the wrong card.
+     * Look up the USB-Audio card by its stable ALSA id instead.
+     */
+    private async resolvePlaybackDevice(hatId: string, fallback: string): Promise<string> {
+        if (hatId === 'usb-dac') {
+            // e.g. " 2 [Device         ]: USB-Audio - USB Audio Device"
+            const card = (await this.readAlsaCards()).find((c) => c.driver === 'USB-Audio');
+            if (card) return `plughw:CARD=${card.id},DEV=0`;
+            console.warn('[Camilla] No USB-Audio card found in /proc/asound/cards, using fallback device');
+            return fallback;
+        }
+
+        if (hatId === 'rpi-hdmi0') {
+            // Pi 3/Zero: one port, card id "vc4hdmi". Pi 4/5: "vc4hdmi0" + "vc4hdmi1".
+            // The card usually doesn't exist yet when applying (vc4-kms-v3d still has noaudio
+            // until the reboot), so fall back to the id this Pi model will get.
+            // "hdmi:" (not plughw) is required: vc4-hdmi only accepts IEC958 frames, and the
+            // ALSA "hdmi" PCM does that conversion.
+            const ids = (await this.readAlsaCards()).map((c) => c.id);
+            const id = ['vc4hdmi0', 'vc4hdmi'].find((candidate) => ids.includes(candidate))
+                ?? (hasDualHdmi(await getPiModel()) ? 'vc4hdmi0' : 'vc4hdmi');
+            return `hdmi:CARD=${id},DEV=0`;
+        }
+        // rpi-hdmi1: card id is always vc4hdmi1 (the route rejects single-port boards), fallback is exact
+
+        return fallback;
+    }
+
+    private async readAlsaCards(): Promise<{ id: string; driver: string }[]> {
+        try {
+            const cards = await fs.readFile('/proc/asound/cards', 'utf-8');
+            return [...cards.matchAll(/^\s*\d+\s+\[([^\]\s]+)\s*\]:\s*(\S+)/gm)]
+                .map((m) => ({ id: m[1], driver: m[2] }));
+        } catch (error) {
+            console.warn('[Camilla] Could not read /proc/asound/cards:', error);
+            return [];
+        }
+    }
+
+    /**
      * Patched die camilladsp.yml um das richtige Ausgabegerät zu setzen.
      * Behält alle Filter/Mixer Einstellungen bei.
      */
@@ -193,8 +235,10 @@ export class CamillaService {
             if (!config.devices) config.devices = {};
             if (!config.devices.playback) config.devices.playback = {};
 
+            const playbackDevice = await this.resolvePlaybackDevice(hatId, targetHat.camilla.device);
+
             // Update hardware parameters in devices.playback (correct location)
-            config.devices.playback.device = targetHat.camilla.device;
+            config.devices.playback.device = playbackDevice;
             config.devices.playback.format = targetHat.camilla.format;
 
             // Remove incorrect top-level playback if it exists (cleanup from previous bug)
@@ -208,7 +252,7 @@ export class CamillaService {
             const newYaml = yaml.dump(config, { lineWidth: -1 });
             await fs.writeFile(this.configPath, newYaml, 'utf-8');
 
-            console.log(`CamillaDSP updated for HAT: ${hatId} -> Device: ${targetHat.camilla.device}`);
+            console.log(`CamillaDSP updated for HAT: ${hatId} -> Device: ${playbackDevice}`);
 
         } catch (error) {
             console.error('Fehler beim Update der CamillaDSP Config:', error);

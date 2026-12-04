@@ -47,6 +47,16 @@ sudo apt-get install -y nodejs
 
 The post-install script reloads systemd, enables the service on boot, and starts it.
 
+### If the install hangs
+
+In releases up to 0.8.0, the post-install script waits for `camilladsp-preamp.service` to start. That service waits for Snapserver's line-in pipe, so on devices without a running Snapserver the install never finishes. Don't press Ctrl+C, because that leaves the package half configured. Instead, open a second SSH session and stop the preamp:
+
+```bash
+sudo systemctl stop camilladsp-preamp.service
+```
+
+The install then finishes normally. The preamp is still enabled and starts once Snapserver provides the pipe. Newer releases start the CamillaDSP services without waiting.
+
 ## Coming from the script install?
 
 The script install (`setup.sh`) and the package use the same service name. Remove the old install first so the two do not conflict:
