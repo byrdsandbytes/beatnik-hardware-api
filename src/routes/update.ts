@@ -7,7 +7,7 @@ export async function updateRoutes(fastify: FastifyInstance) {
     return { busy: updateService.isBusy(), targets: updateService.getStatus() };
   });
 
-  // Installed versions of api, bleno and controller
+  // Installed versions of api, bleno, controller and the audio components
   fastify.get('/versions', async (request, reply) => {
     try {
       return { versions: await updateService.getVersions() };

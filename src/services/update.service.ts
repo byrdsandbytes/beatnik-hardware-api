@@ -7,10 +7,16 @@ const execFileAsync = promisify(execFile);
 
 export type UpdateTarget = 'bleno' | 'controller' | 'api';
 export type UpdateRequest = UpdateTarget | 'all';
+// Third-party audio components: version is reported, but they are not updated by this API
+export type ComponentTarget = 'camilladsp' | 'shairport-sync' | 'librespot' | 'snapserver' | 'snapclient';
+export type VersionTarget = UpdateTarget | ComponentTarget;
+
 export interface VersionInfo {
-  target: UpdateTarget;
+  target: VersionTarget;
   installed: boolean;
   version: string | null;
+  // True if the target can be updated via POST /update/:target
+  updatable: boolean;
   // Controller only: Docker image reference and ID of the running container
   image?: string;
   imageId?: string;
@@ -61,6 +67,23 @@ const DEB_TARGETS: Partial<Record<UpdateTarget, DebTarget>> = {
   bleno: { packageName: 'beatnik-bleno', repo: 'byrdsandbytes/beatnik-bleno', detached: false },
   api: { packageName: 'beatnik-hardware-api', repo: 'byrdsandbytes/beatnik-hardware-api', detached: true },
 };
+
+// Debian packages are checked first (in order), then the binary's version output
+interface ComponentSource {
+  packages: string[];
+  binary: string;
+  versionArgs: string[];
+}
+
+const COMPONENTS: Record<ComponentTarget, ComponentSource> = {
+  camilladsp: { packages: ['camilladsp'], binary: 'camilladsp', versionArgs: ['--version'] },
+  'shairport-sync': { packages: ['shairport-sync'], binary: 'shairport-sync', versionArgs: ['-V'] },
+  librespot: { packages: ['raspotify', 'librespot'], binary: 'librespot', versionArgs: ['--version'] },
+  snapserver: { packages: ['snapserver'], binary: 'snapserver', versionArgs: ['--version'] },
+  snapclient: { packages: ['snapclient'], binary: 'snapclient', versionArgs: ['--version'] },
+};
+
+const COMPONENT_TARGETS = Object.keys(COMPONENTS) as ComponentTarget[];
 
 const DOWNLOAD_DIR = '/tmp/beatnik-update';
 
@@ -249,9 +272,15 @@ export class UpdateService {
     );
   }
 
-  /** Installed versions of the API, bleno (Debian packages) and the controller (Docker image). */
+  /**
+   * Installed versions of the API, bleno (Debian packages), the controller (Docker image)
+   * and the audio components (CamillaDSP, Shairport Sync, librespot, Snapserver, Snapclient).
+   */
   async getVersions(): Promise<VersionInfo[]> {
-    return Promise.all(UPDATE_TARGETS.map((target) => this.getVersion(target)));
+    return Promise.all([
+      ...UPDATE_TARGETS.map((target) => this.getVersion(target)),
+      ...COMPONENT_TARGETS.map((target) => this.getComponentVersion(target)),
+    ]);
   }
 
   private async getVersion(target: UpdateTarget): Promise<VersionInfo> {
@@ -262,9 +291,33 @@ export class UpdateService {
         // Not installed as a package (e.g. source install): use package.json
         version = await this.getPackageJsonVersion();
       }
-      return { target, installed: version !== null, version };
+      return { target, installed: version !== null, version, updatable: true };
     }
     return this.getControllerVersion();
+  }
+
+  private async getComponentVersion(target: ComponentTarget): Promise<VersionInfo> {
+    const { packages, binary, versionArgs } = COMPONENTS[target];
+    for (const packageName of packages) {
+      const version = await this.getInstalledVersion(packageName);
+      if (version) return { target, installed: true, version, updatable: false };
+    }
+    const version = await this.getBinaryVersion(binary, versionArgs);
+    return { target, installed: version !== null, version, updatable: false };
+  }
+
+  /** Runs e.g. `camilladsp --version` and extracts the first x.y[.z] version number. */
+  private async getBinaryVersion(binary: string, args: string[]): Promise<string | null> {
+    let output: string;
+    try {
+      const { stdout, stderr } = await execFileAsync(binary, args, { timeout: 5_000 });
+      output = `${stdout}\n${stderr}`;
+    } catch (error: any) {
+      // Some binaries print their version but exit non-zero; a missing binary has no output
+      output = `${error?.stdout ?? ''}\n${error?.stderr ?? ''}`;
+    }
+    const match = output.match(/\d+\.\d+(?:\.\d+)?/);
+    return match ? match[0] : null;
   }
 
   private async getPackageJsonVersion(): Promise<string | null> {
@@ -287,9 +340,9 @@ export class UpdateService {
       const [image, imageId, label] = stdout.trim().split('|');
       const tag = image.includes(':') ? image.split(':').pop()! : 'latest';
       const labelVersion = label && label !== '<no value>' ? label : null;
-      return { target: 'controller', installed: true, version: labelVersion ?? tag, image, imageId };
+      return { target: 'controller', installed: true, version: labelVersion ?? tag, updatable: true, image, imageId };
     } catch {
-      return { target: 'controller', installed: false, version: null };
+      return { target: 'controller', installed: false, version: null, updatable: true };
     }
   }
 

@@ -2,6 +2,7 @@ import os from 'os';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs/promises';
+import { updateService, VersionInfo } from './update.service';
 
 const execAsync = promisify(exec);
 
@@ -26,6 +27,8 @@ export interface SystemInfo {
   storageType: string | null;
   model: string;
   networkQuality: NetworkQuality | null;
+  // Same as GET /update/versions
+  versions: VersionInfo[];
 }
 
 /**
@@ -220,6 +223,7 @@ export class SystemService {
     const model = await getPiModel();
     const osInfo = await getOsInfo();
     const networkQuality = await getNetworkQuality();
+    const versions = await updateService.getVersions();
 
     return {
       hostname: os.hostname(),
@@ -232,6 +236,7 @@ export class SystemService {
       storageType,
       model,
       networkQuality,
+      versions,
     };
   }
 

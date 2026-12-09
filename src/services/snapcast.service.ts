@@ -38,11 +38,20 @@ export class SnapcastService {
   }
 
   /**
-   * Enables the snapserver service to start on boot and starts it strictly now
+   * Enables the snapserver service to start on boot and starts it strictly now.
+   * Also enables the CamillaDSP preamp, which feeds line-in into Snapserver.
    */
   async enable(): Promise<void> {
     try {
       await execAsync('sudo systemctl enable --now snapserver');
+
+      // --no-block: the preamp waits for Snapserver's line-in pipe before it starts
+      try {
+        await execAsync('sudo systemctl enable camilladsp-preamp');
+        await execAsync('sudo systemctl start --no-block camilladsp-preamp');
+      } catch (e) {
+        console.warn('Failed to enable camilladsp-preamp:', e);
+      }
 
       // Also start the beatnik-controller container if it exists
       try {
@@ -58,7 +67,8 @@ export class SnapcastService {
 
   /**
    * Disables the snapserver service from starting on boot and stops it immediately
-   * Also restarts the snapclient so it can immediately search for another server
+   * Also disables the CamillaDSP preamp (it only feeds Snapserver) and restarts the
+   * snapclient so it can immediately search for another server
    */
   async disable(): Promise<void> {
     try {
@@ -67,6 +77,12 @@ export class SnapcastService {
         await execAsync('sudo docker stop beatnik-controller');
       } catch (e) {
         console.warn('Failed to stop beatnik-controller container:', e);
+      }
+
+      try {
+        await execAsync('sudo systemctl disable --now camilladsp-preamp');
+      } catch (e) {
+        console.warn('Failed to disable camilladsp-preamp:', e);
       }
 
       await execAsync('sudo systemctl disable --now snapserver');

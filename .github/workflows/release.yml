@@ -55,8 +55,13 @@ jobs:
           # (ExecStartPre), so a blocking restart would hang apt on devices without Snapserver.
           systemctl enable camilladsp.service || true
           systemctl restart --no-block camilladsp.service || true
-          systemctl enable camilladsp-preamp.service || true
-          systemctl restart --no-block camilladsp-preamp.service || true
+          # The preamp feeds line-in into Snapserver, so it only belongs on servers. A device is a
+          # server when snapserver is enabled (set via /api/snapcast/enable|disable); on clients
+          # leave the Snapcast server side untouched.
+          if systemctl is-enabled --quiet snapserver.service 2>/dev/null; then
+            systemctl enable camilladsp-preamp.service || true
+            systemctl restart --no-block camilladsp-preamp.service || true
+          fi
           EOF
 
           cat > $ROOT/DEBIAN/prerm <<'EOF'

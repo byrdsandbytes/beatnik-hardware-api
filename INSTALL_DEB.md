@@ -55,7 +55,7 @@ In releases up to 0.8.0, the post-install script waits for `camilladsp-preamp.se
 sudo systemctl stop camilladsp-preamp.service
 ```
 
-The install then finishes normally. The preamp is still enabled and starts once Snapserver provides the pipe. Newer releases start the CamillaDSP services without waiting.
+The install then finishes normally. The preamp is still enabled and starts once Snapserver provides the pipe. Newer releases start the CamillaDSP services without waiting. They also enable and restart the preamp only on servers, meaning devices where `snapserver.service` is enabled. Clients are left alone.
 
 ## Coming from the script install?
 
