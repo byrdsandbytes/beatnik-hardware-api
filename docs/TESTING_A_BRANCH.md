@@ -25,7 +25,7 @@ This stops and removes `beatnik-hardware.service`, `camilladsp.service` and `cam
 
 - `/boot/firmware/config.txt` with the soundcard settings the API wrote.
 - Your CamillaDSP configs in `/var/lib/beatnik-hardware-api/camilladsp`.
-- The CamillaDSP binary in `/usr/local/bin/camilladsp`.
+- An older CamillaDSP binary in `/usr/local/bin/camilladsp`, if the OS image installed one. The services no longer use it.
 - Node.js.
 
 ## 2. Check the prerequisites
@@ -57,6 +57,8 @@ cd /opt/beatnik-hardware-api
 ```bash
 npm ci
 npm run build
+scripts/fetch-camilladsp.sh               # CamillaDSP for the Pi into bin/, version from CAMILLADSP_VERSION
+sudo node dist/migrate-camilla.js device  # migrates the configs in /var/lib once, like the package does
 ```
 
 `npm ci` installs the development dependencies too, because the TypeScript compiler is one of them. On boards with little memory, such as the Pi 3A+ or Zero 2 W, the build can take a few minutes. If it runs out of memory, see [Building on another machine](#building-on-another-machine).
@@ -96,6 +98,7 @@ cd /opt/beatnik-hardware-api
 git pull
 npm ci
 npm run build
+scripts/fetch-camilladsp.sh   # picks up a changed CAMILLADSP_VERSION
 sudo cp beatnik-hardware.service camilladsp.service camilladsp-preamp.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl restart --no-block beatnik-hardware.service camilladsp.service camilladsp-preamp.service
@@ -212,9 +215,9 @@ Download the release and install it, as described in [INSTALL_DEB.md](INSTALL_DE
 
 ```bash
 VERSION=0.8.0   # replace with the release you want
-wget https://github.com/byrdsandbytes/beatnik-hardware-api/releases/download/v${VERSION}/beatnik-hardware-api_${VERSION}_all.deb
-sudo apt-get install ./beatnik-hardware-api_${VERSION}_all.deb
-rm beatnik-hardware-api_${VERSION}_all.deb
+wget https://github.com/byrdsandbytes/beatnik-hardware-api/releases/download/v${VERSION}/beatnik-hardware-api_${VERSION}_arm64.deb
+sudo apt-get install ./beatnik-hardware-api_${VERSION}_arm64.deb
+rm beatnik-hardware-api_${VERSION}_arm64.deb
 ```
 
 The install script enables and starts all three services. If the install hangs, see [If the install hangs](INSTALL_DEB.md#if-the-install-hangs).

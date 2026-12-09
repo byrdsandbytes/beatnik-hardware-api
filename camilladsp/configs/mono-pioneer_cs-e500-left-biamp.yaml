@@ -11,12 +11,12 @@ devices:
     type: Alsa
     channels: 2
     device: "hw:Loopback,1,0"
-    format: S32LE
+    format: S32_LE
   playback:
     type: Alsa
     channels: 2
     device: "plughw:CARD=sndrpihifiberry,DEV=0" # IMPORTANT: Change to actual sound card
-    format: S16LE
+    format: S16_LE
 
 mixers:
   # Extract the left channel (0) and send it to both outputs (Tweeter and Woofer)
@@ -133,17 +133,17 @@ pipeline:
 
   # Apply master volume to both channels
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - MasterVolume
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - MasterVolume
 
   # Channel 0: Tweeter (Highs)
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - Tweeter_HPF
       - TameTrebleHarshness
@@ -151,7 +151,7 @@ pipeline:
 
   # Channel 1: Woofer (Lows)
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - Highpass
       - Woofer_LPF

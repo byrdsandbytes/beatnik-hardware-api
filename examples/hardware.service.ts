@@ -22,6 +22,24 @@ export interface HardwareStatus {
   eepromReadDisabled: boolean;
   camillaConfigFile: string;        // Active playback (default) CamillaDSP config
   preampConfigFile: string | null;  // Active line-in (preamp) config, null if no preamp is set up
+  camillaMigration: CamillaMigrationReport | null; // CamillaDSP v4 config migration, null if it has not run
+}
+
+export interface CamillaMigrationReport {
+  configFormat: 4;
+  camillaDspBinary: string;
+  migratedAt: string;             // ISO timestamp
+  backupDir: string | null;       // Previous configs + restore.sh, null if there was nothing to migrate
+  files: {
+    instance: 'configs' | 'preamp';
+    file: string;
+    status: 'migrated' | 'unchanged' | 'failed'; // failed: kept as it was, CamillaDSP v4 rejects it
+    checked: boolean;
+    error?: string;
+  }[];
+  // Active configs that CamillaDSP rejected and that were replaced by a bundled default
+  fallbacks: { instance: 'configs' | 'preamp'; from: string; to: string }[];
+  errors: string[];
 }
 
 export interface CamillaConfigList {

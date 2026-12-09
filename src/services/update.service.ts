@@ -2,6 +2,7 @@ import { execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { promisify } from 'util';
+import { getCamillaBinary } from './camilla-binary';
 
 const execFileAsync = promisify(execFile);
 
@@ -76,7 +77,8 @@ interface ComponentSource {
 }
 
 const COMPONENTS: Record<ComponentTarget, ComponentSource> = {
-  camilladsp: { packages: ['camilladsp'], binary: 'camilladsp', versionArgs: ['--version'] },
+  // Bundled with the API package (bin/camilladsp), so it is updated together with `api`
+  camilladsp: { packages: [], binary: getCamillaBinary(), versionArgs: ['--version'] },
   'shairport-sync': { packages: ['shairport-sync'], binary: 'shairport-sync', versionArgs: ['-V'] },
   librespot: { packages: ['raspotify', 'librespot'], binary: 'librespot', versionArgs: ['--version'] },
   snapserver: { packages: ['snapserver'], binary: 'snapserver', versionArgs: ['--version'] },

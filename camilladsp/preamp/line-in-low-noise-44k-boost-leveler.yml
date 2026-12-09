@@ -9,12 +9,12 @@ devices:
     type: Alsa
     channels: 2
     device: "hw:1,0"  # HiFiBerry DAC+ADC Pro, only supports S32_LE (24 bit in 32 bit)
-    format: S32LE
+    format: S32_LE
   playback:
     type: File
     channels: 2
     filename: "/tmp/snap-line-in" # Snapserver source must use sampleformat 44100:16:2
-    format: S16LE
+    format: S16_LE
 
 # Low-noise variant: set the ADC hardware gain to +32 dB first (see amixer -c 1 contents),
 # so only a moderate digital boost is needed on top.
@@ -45,10 +45,10 @@ processors:
 
 pipeline:
   - type: Filter
-    channel: 0
+    channels: [0]
     names: [boost_gain_l]
   - type: Filter
-    channel: 1
+    channels: [1]
     names: [boost_gain_r]
   - type: Processor
     name: auto_leveler

@@ -1,6 +1,6 @@
 # Beatnik Hardware API: Debian Package Install
 
-Each GitHub release ships a `beatnik-hardware-api_<version>_all.deb` package. It installs the API with its production dependencies, registers the systemd service, and starts it. No `npm`, NVM, or `setup.sh` is needed on the Pi.
+Each GitHub release ships a `beatnik-hardware-api_<version>_arm64.deb` package for 64-bit Raspberry Pi OS. It installs the API with its production dependencies and CamillaDSP, registers the systemd services, and starts them. Releases with CamillaDSP v2 used `_all.deb` instead. No `npm`, NVM, or `setup.sh` is needed on the Pi.
 
 Related guides: [Updating](UPDATING_DEB.md) · [Uninstalling](UNINSTALL_DEB.md) · [Script-based install](INSTALL.md)
 
@@ -9,16 +9,19 @@ Related guides: [Updating](UPDATING_DEB.md) · [Uninstalling](UNINSTALL_DEB.md) 
 | Path | Content |
 |------|---------|
 | `/opt/beatnik-hardware-api/` | `dist/`, `node_modules/`, `package.json` |
+| `/opt/beatnik-hardware-api/bin/camilladsp` | CamillaDSP, the version pinned in [CAMILLADSP_VERSION](../CAMILLADSP_VERSION) |
 | `/opt/beatnik-hardware-api/camilladsp/` | Bundled CamillaDSP configs; copied on start to `/var/lib/beatnik-hardware-api/camilladsp` (existing files are kept) |
 | `/etc/systemd/system/beatnik-hardware.service` | systemd unit (runs `/usr/bin/node dist/server.js` as root) |
-| `/etc/systemd/system/camilladsp.service` | CamillaDSP unit, using `/usr/local/bin/camilladsp` and the config in `/var/lib/beatnik-hardware-api/camilladsp/configs/client_config.yml` |
+| `/etc/systemd/system/camilladsp.service` | CamillaDSP unit, using `/opt/beatnik-hardware-api/bin/camilladsp` and the config in `/var/lib/beatnik-hardware-api/camilladsp/configs/client_config.yml` |
 | `/etc/systemd/system/camilladsp-preamp.service` | Preamp CamillaDSP unit (port 1235), using the config in `/var/lib/beatnik-hardware-api/camilladsp/preamp/client_config.yml`; restarted by the preamp config API |
 
-CamillaDSP itself must be installed at `/usr/local/bin/camilladsp`; the package only provides its service and configs. Without the binary, `camilladsp.service` keeps restarting but the API still works.
+CamillaDSP is part of the package, so updating the package also updates CamillaDSP. An older binary in `/usr/local/bin/camilladsp` (installed by earlier OS images) is no longer used and can be removed.
+
+On install, the package migrates the configs in `/var/lib/beatnik-hardware-api/camilladsp` to the format of the bundled CamillaDSP version (once; see [CAMILLADSP_V4_CONCEPT.md](CAMILLADSP_V4_CONCEPT.md)). It saves the previous configs in `backup-v2-<time>/` next to them, together with a `restore.sh`, and writes the result to `migration-report.json` (also returned by `GET /api/hardware/status` as `camillaMigration`). Configs that CamillaDSP rejects keep their content and are listed there; if the active config is one of them, the device switches to `stereo-default.yaml` (preamp: `line-in-bypass-48k.yml`).
 
 ## Prerequisites
 
-- Raspberry Pi OS (Bookworm or newer recommended) with `sudo` access.
+- 64-bit Raspberry Pi OS (Bookworm or newer recommended) with `sudo` access.
 - A **system** Node.js 22 or newer at `/usr/bin/node`. The package depends on `nodejs (>= 22.0.0)`; a Node.js installed through NVM does not satisfy this.
 
 Check what you have:
@@ -38,11 +41,11 @@ sudo apt-get install -y nodejs
 1. Download the latest `.deb` from the [releases page](https://github.com/byrdsandbytes/beatnik-hardware-api/releases/latest), for example:
    ```bash
    VERSION=0.7.2   # replace with the latest version
-   wget https://github.com/byrdsandbytes/beatnik-hardware-api/releases/download/v${VERSION}/beatnik-hardware-api_${VERSION}_all.deb
+   wget https://github.com/byrdsandbytes/beatnik-hardware-api/releases/download/v${VERSION}/beatnik-hardware-api_${VERSION}_arm64.deb
    ```
 2. Install it with `apt` so dependencies are resolved:
    ```bash
-   sudo apt-get install ./beatnik-hardware-api_${VERSION}_all.deb
+   sudo apt-get install ./beatnik-hardware-api_${VERSION}_arm64.deb
    ```
 
 The post-install script reloads systemd, enables the service on boot, and starts it.

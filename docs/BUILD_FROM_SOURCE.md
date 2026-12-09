@@ -80,6 +80,7 @@ Anything that needs `systemctl`, `docker`, or Avahi (Snapcast, update routes, mD
 | `CAMILLA_PREAMP_CONFIG_DIR` | `<CAMILLA_HOME>/preamp` | Preamp CamillaDSP config directory |
 | `CAMILLA_PREAMP_CONFIG_PATH` | `<CAMILLA_PREAMP_CONFIG_DIR>/client_config.yml` | Active preamp config (symlink) |
 | `CAMILLA_PREAMP_SERVICE_NAME` | `camilladsp-preamp` | systemd service restarted after preamp config changes |
+| `CAMILLADSP_BIN` | `bin/camilladsp` in the install folder, else `camilladsp` from `PATH` | CamillaDSP binary used to validate configs (`--check`) and to report its version. Without a binary, configs are not validated |
 | `AVAHI_SERVICE_DIR` | `/etc/avahi/services` | Where the mDNS service file is written |
 | `BEATNIK_USER` | `beatnik` | User that owns the Beatnik repositories (update routes) |
 | `BEATNIK_HOME` | `/home/<BEATNIK_USER>` | Directory containing the Beatnik repositories (update routes) |
@@ -150,7 +151,9 @@ Then set up the systemd service as in step 6.
 
 ### Publishing a Release
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`) whenever a tag starting with `v` is pushed. The workflow runs `npm ci` and `npm run pack-pi`, then attaches `beatnik-hardware-api.tar.gz` to the GitHub release. It also builds `beatnik-hardware-api_<version>_all.deb` (app and production `node_modules` in `/opt/beatnik-hardware-api`, systemd unit in `/etc/systemd/system`, service enabled and started by `postinst`). Install it with `sudo apt-get install ./beatnik-hardware-api_<version>_all.deb`; it requires `nodejs >= 22` at `/usr/bin/node`.
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) whenever a tag starting with `v` is pushed. The workflow runs `npm ci` and `npm run pack-pi`, then attaches `beatnik-hardware-api.tar.gz` to the GitHub release. It also checks every bundled CamillaDSP config with the version pinned in `CAMILLADSP_VERSION` (`scripts/check-camilla-configs.sh`), and builds `beatnik-hardware-api_<version>_arm64.deb` (app and production `node_modules` in `/opt/beatnik-hardware-api`, CamillaDSP in `/opt/beatnik-hardware-api/bin`, systemd units in `/etc/systemd/system`; `postinst` migrates the CamillaDSP configs, then enables and starts the services). Install it with `sudo apt-get install ./beatnik-hardware-api_<version>_arm64.deb`; it requires `nodejs >= 22` at `/usr/bin/node`.
+
+To update CamillaDSP, change `CAMILLADSP_VERSION`, run `scripts/fetch-camilladsp.sh linux-amd64 /tmp/cdsp` (or the asset for your machine, e.g. `linux-aarch64`) and `scripts/check-camilla-configs.sh /tmp/cdsp/camilladsp`, and adapt the configs and the migration in `src/services/camilla-migration.ts` if the config format changed.
 
 ```bash
 # 1. Bump the version in package.json (also shown via mDNS)

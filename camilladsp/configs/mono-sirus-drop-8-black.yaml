@@ -7,12 +7,12 @@ devices:
     type: Alsa
     channels: 2
     device: plughw:Loopback,1,0
-    format: S16LE
+    format: S16_LE
   playback:
     type: Alsa
     channels: 2
     device: plughw:CARD=sndrpihifiberry,DEV=0
-    format: S32LE
+    format: S32_LE
 
 filters:
   preamp:
@@ -88,7 +88,7 @@ pipeline:
   - type: Mixer
     name: mono_sum
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - preamp
       - subsonic
@@ -97,7 +97,7 @@ pipeline:
       - presence_focus
       - treble_smooth
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - preamp
       - subsonic

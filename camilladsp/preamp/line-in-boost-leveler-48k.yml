@@ -5,12 +5,12 @@ devices:
     type: Alsa
     channels: 2
     device: "hw:1,0" # HiFiBerry DAC+ADC Pro, only supports S32_LE
-    format: S32LE
+    format: S32_LE
   playback:
     type: File
     channels: 2
     filename: "/tmp/snap-line-in" # Snapserver source must use sampleformat 48000:16:2
-    format: S16LE
+    format: S16_LE
 
 # Very quiet sources (e.g. direct phono/low-output input): large boost followed by a compressor
 filters:
@@ -45,16 +45,16 @@ processors:
 
 pipeline:
   - type: Filter
-    channel: 0
+    channels: [0]
     names: [boost_gain_l]
   - type: Filter
-    channel: 1
+    channels: [1]
     names: [boost_gain_r]
   - type: Processor
     name: auto_leveler
   - type: Filter
-    channel: 0
+    channels: [0]
     names: [limiter]
   - type: Filter
-    channel: 1
+    channels: [1]
     names: [limiter]

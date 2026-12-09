@@ -17,12 +17,12 @@ devices:
     type: Alsa
     channels: 2
     device: "hw:Loopback,1,0" # Capture from the other end of the loopback
-    format: S16LE
+    format: S16_LE
   playback:
     type: Alsa
     channels: 2
     device: "plughw:CARD=sndrpihifiberry,DEV=0" # IMPORTANT: Change to your actual DAC
-    format: S16LE
+    format: S16_LE
 
 mixers:
   # Balance control mixer
@@ -86,23 +86,23 @@ pipeline:
 
   # 2. Apply master volume to both channels.
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - Master_Volume
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - Master_Volume
 
   # 3. Apply EQ to each channel.
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - Low_EQ
       - Mid_EQ
       - High_EQ
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - Low_EQ
       - Mid_EQ

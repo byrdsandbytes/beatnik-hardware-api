@@ -7,12 +7,12 @@ devices:
     type: Alsa
     channels: 2
     device: plughw:Loopback,1,0
-    format: S16LE
+    format: S16_LE
   playback:
     type: Alsa
     channels: 2
     device: plughw:CARD=sndrpihifiberry,DEV=0
-    format: S32LE
+    format: S32_LE
 
 # JSE Infinite Slope Model 1 - Native Biquad EQ Profile:
 # This uses CamillaDSP's built-in standard filters for simplicity. No external .wav files needed.
@@ -88,7 +88,7 @@ pipeline:
   - type: Mixer
     name: mono_sum
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - preamp
       - bass_extend
@@ -96,7 +96,7 @@ pipeline:
       - tweeter_glare
       - air_boost
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - preamp
       - bass_extend

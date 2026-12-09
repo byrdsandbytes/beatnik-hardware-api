@@ -8,7 +8,7 @@ Microservice for managing audio hardware, Snapcast, and system settings on a Ras
 
 ## Installation
 
-See the [Installation & Updating Guide](INSTALL.md) for setup, updates, and systemd configuration. To remove the service, see the [Uninstall Guide](UNINSTALL.md). Prefer `apt`? See the Debian package guides: [Install](INSTALL_DEB.md), [Update](UPDATING_DEB.md), [Uninstall](UNINSTALL_DEB.md). Developers: see [Build from Source](BUILD_FROM_SOURCE.md).
+See the [Installation & Updating Guide](docs/INSTALL.md) for setup, updates, and systemd configuration. To remove the service, see the [Uninstall Guide](docs/UNINSTALL.md). Prefer `apt`? See the Debian package guides: [Install](docs/INSTALL_DEB.md), [Update](docs/UPDATING_DEB.md), [Uninstall](docs/UNINSTALL_DEB.md). Developers: see [Build from Source](docs/BUILD_FROM_SOURCE.md).
 
 ## API
 
@@ -28,7 +28,7 @@ Base URL: `http://localhost:3000`
 | PUT | `/camilla/preamp/configs/default` | Set the active preamp config and restart the preamp service: `{ "fileName": "vinyl-riaa-static-48k.yml" }` |
 | POST | `/reboot` | Reboot the Pi |
 
-`/status` also returns `preampConfigFile` (`null` if no preamp instance is set up). The preamp instance works like the main one: the active config is the symlink `client_config.yml` in its config folder, which the preamp service must use as its config file. HAT settings are not applied to it.
+`/status` also returns `preampConfigFile` (`null` if no preamp instance is set up) and `camillaMigration`, the result of the CamillaDSP v4 config migration (`null` if it has not run; see [INSTALL_DEB.md](docs/INSTALL_DEB.md#what-the-package-installs)). Setting a config and applying a HAT validate the config with `camilladsp --check` first and fail with `400`/`500` and the reason if CamillaDSP rejects it. The preamp instance works like the main one: the active config is the symlink `client_config.yml` in its config folder, which the preamp service must use as its config file. HAT settings are not applied to it.
 
 ### System (`/api/system`)
 | Method | Path | Description |
@@ -48,11 +48,11 @@ See `examples/system.service.ts` for an Angular client.
 | POST | `/restart-client` | Restart Snapclient |
 
 ### Update (`/api/update`)
-Updates run in the background (`202 Accepted`); poll `/status`. Only one update runs at a time (`409` otherwise). `bleno` and `api` require the Debian package to be installed (`404` otherwise); the controller repository is expected in `$BEATNIK_HOME` (default `/home/beatnik`). CamillaDSP configs ship with the API package, so there is no separate CamillaDSP update.
+Updates run in the background (`202 Accepted`); poll `/status`. Only one update runs at a time (`409` otherwise). `bleno` and `api` require the Debian package to be installed (`404` otherwise); the controller repository is expected in `$BEATNIK_HOME` (default `/home/beatnik`). CamillaDSP and its configs ship with the API package, so updating `api` also updates CamillaDSP; there is no separate CamillaDSP update.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`), and of the audio components `camilladsp`, `shairport-sync`, `librespot` (`raspotify` package), `snapserver`, `snapclient` (Debian package version, else parsed from the binary's `--version` output). `updatable` is `true` only for `api`, `bleno` and `controller`; `installed: false` / `version: null` if missing |
+| GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`), and of the audio components `camilladsp`, `shairport-sync`, `librespot` (`raspotify` package), `snapserver`, `snapclient` (Debian package version, else parsed from the binary's `--version` output). `camilladsp` is the binary bundled with the API package. `updatable` is `true` only for `api`, `bleno` and `controller`; `installed: false` / `version: null` if missing |
 | GET | `/status` | `{ busy, targets[] }` – state and log tail of the last update per target |
 | POST | `/bleno` | Install the latest `beatnik-bleno` `.deb` release with apt (skipped if already up to date) |
 | POST | `/controller` | `docker compose pull` + `docker compose up -d` in `~/beatnik-controller` (recreates the container if the image changed). Without a `docker-compose.yml` it only runs `docker pull` on the image of the `beatnik-controller` container |

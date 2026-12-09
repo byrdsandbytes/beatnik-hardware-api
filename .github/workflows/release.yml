@@ -24,12 +24,21 @@ jobs:
           npm run pack-pi
           npm ci --omit=dev
 
+      # Every bundled config must be valid for the CamillaDSP version pinned in CAMILLADSP_VERSION
+      - name: Check CamillaDSP configs
+        run: |
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+          scripts/fetch-camilladsp.sh linux-amd64 "$RUNNER_TEMP/camilladsp"
+          scripts/check-camilla-configs.sh "$RUNNER_TEMP/camilladsp/camilladsp"
+
       - name: Build Debian package
         run: |
           VERSION=$(node -p "require('./package.json').version")
           ROOT=package_root
           mkdir -p $ROOT/opt/beatnik-hardware-api $ROOT/etc/systemd/system $ROOT/DEBIAN
           cp -r dist camilladsp node_modules package.json $ROOT/opt/beatnik-hardware-api/
+          # CamillaDSP ships with the package, so binary and configs are always updated together
+          scripts/fetch-camilladsp.sh linux-aarch64 $ROOT/opt/beatnik-hardware-api/bin
 
           cp beatnik-hardware.service camilladsp.service camilladsp-preamp.service $ROOT/etc/systemd/system/
 
@@ -38,19 +47,23 @@ jobs:
           Version: ${VERSION}
           Section: base
           Priority: optional
-          Architecture: all
-          Depends: nodejs (>= 22.0.0)
+          Architecture: arm64
+          Depends: nodejs (>= 22.0.0), libasound2
           Maintainer: Beatnik <maintainer@example.com>
           Description: Microservice to configure Raspberry Pi Hardware & CamillaDSP
+           Includes CamillaDSP $(cat CAMILLADSP_VERSION).
           EOF
 
           cat > $ROOT/DEBIAN/postinst <<'EOF'
           #!/bin/sh
           set -e
           systemctl daemon-reload
+          # Migrate the CamillaDSP configs to the bundled version's format before anything restarts.
+          # Runs once (see migration-report.json); a failure must not leave the package half configured.
+          node /opt/beatnik-hardware-api/dist/migrate-camilla.js device || true
           systemctl enable beatnik-hardware.service
           systemctl restart beatnik-hardware.service
-          # CamillaDSP binary is not part of this package; do not fail the install without it.
+          # A CamillaDSP service that fails to start must not fail the install.
           # --no-block: camilladsp-preamp waits without a time limit for the Snapserver line-in pipe
           # (ExecStartPre), so a blocking restart would hang apt on devices without Snapserver.
           systemctl enable camilladsp.service || true
@@ -75,11 +88,11 @@ jobs:
           EOF
           chmod 755 $ROOT/DEBIAN/postinst $ROOT/DEBIAN/prerm
 
-          dpkg-deb --root-owner-group --build $ROOT beatnik-hardware-api_${VERSION}_all.deb
+          dpkg-deb --root-owner-group --build $ROOT beatnik-hardware-api_${VERSION}_arm64.deb
 
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v1
         with:
           files: |
             beatnik-hardware-api.tar.gz
-            beatnik-hardware-api_*_all.deb
+            beatnik-hardware-api_*_arm64.deb
