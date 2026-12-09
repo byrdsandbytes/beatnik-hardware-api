@@ -25,10 +25,14 @@ export interface UpdateOffline {
   offline: true;
 }
 
+// Reported by /versions only, these cannot be updated through the API
+export type ComponentTarget = 'camilladsp' | 'shairport-sync' | 'librespot' | 'snapserver' | 'snapclient';
+
 export interface VersionInfo {
-  target: UpdateTarget;
+  target: UpdateTarget | ComponentTarget;
   installed: boolean;
   version: string | null;
+  updatable: boolean; // True for bleno, controller and api
   image?: string; // Controller only
   imageId?: string; // Controller only
 }
@@ -58,7 +62,8 @@ export class UpdateService {
   }
 
   /**
-   * Get the installed versions of api, bleno and controller
+   * Get the installed versions of api, bleno, controller and the audio components
+   * (camilladsp, shairport-sync, librespot, snapserver, snapclient)
    */
   getVersions(): Observable<{ versions: VersionInfo[] }> {
     return this.http.get<{ versions: VersionInfo[] }>(`${this.apiUrl}/versions`);

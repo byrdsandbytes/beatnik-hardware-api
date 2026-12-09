@@ -33,8 +33,10 @@ Base URL: `http://localhost:3000`
 ### System (`/api/system`)
 | Method | Path | Description |
 |---|---|---|
-| GET | `/info` | System information |
+| GET | `/info` | System information, including `versions[]` (same as `GET /api/update/versions`) |
 | POST | `/reboot` | Reboot the Pi |
+
+See `examples/system.service.ts` for an Angular client.
 
 ### Snapcast (`/api/snapcast`)
 | Method | Path | Description |
@@ -50,7 +52,7 @@ Updates run in the background (`202 Accepted`); poll `/status`. Only one update 
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`); `installed: false` / `version: null` if missing |
+| GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`), and of the audio components `camilladsp`, `shairport-sync`, `librespot` (`raspotify` package), `snapserver`, `snapclient` (Debian package version, else parsed from the binary's `--version` output). `updatable` is `true` only for `api`, `bleno` and `controller`; `installed: false` / `version: null` if missing |
 | GET | `/status` | `{ busy, targets[] }` – state and log tail of the last update per target |
 | POST | `/bleno` | Install the latest `beatnik-bleno` `.deb` release with apt (skipped if already up to date) |
 | POST | `/controller` | `docker compose pull` + `docker compose up -d` in `~/beatnik-controller` (recreates the container if the image changed). Without a `docker-compose.yml` it only runs `docker pull` on the image of the `beatnik-controller` container |
