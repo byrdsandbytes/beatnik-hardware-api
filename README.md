@@ -42,8 +42,8 @@ See `examples/system.service.ts` for an Angular client.
 | Method | Path | Description |
 |---|---|---|
 | GET | `/status` | Snapserver/Snapclient status |
-| POST | `/enable` | Enable Snapserver |
-| POST | `/disable` | Disable Snapserver |
+| POST | `/enable` | Enable Snapserver and the CamillaDSP preamp |
+| POST | `/disable` | Disable Snapserver and the CamillaDSP preamp |
 | POST | `/restart-server` | Restart Snapserver |
 | POST | `/restart-client` | Restart Snapclient |
 
