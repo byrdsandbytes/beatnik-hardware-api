@@ -6,10 +6,11 @@ import { getCamillaBinary } from './camilla-binary';
 
 const execFileAsync = promisify(execFile);
 
-export type UpdateTarget = 'bleno' | 'controller' | 'api';
+export type UpdateTarget = 'bleno' | 'controller' | 'shairport-sync' | 'api';
 export type UpdateRequest = UpdateTarget | 'all';
-// Third-party audio components: version is reported, but they are not updated by this API
-export type ComponentTarget = 'camilladsp' | 'shairport-sync' | 'librespot' | 'snapserver' | 'snapclient';
+// Third-party audio components: version is reported, but they are not updated on their own
+// (camilladsp ships with the api package, nqptp with shairport-sync)
+export type ComponentTarget = 'camilladsp' | 'nqptp' | 'librespot' | 'snapserver' | 'snapclient';
 export type VersionTarget = UpdateTarget | ComponentTarget;
 
 export interface VersionInfo {
@@ -47,27 +48,71 @@ const CONTROLLER_CONTAINER = process.env.CONTROLLER_CONTAINER || 'beatnik-contro
 const UPDATE_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_OUTPUT_CHARS = 4000;
 
-export const UPDATE_TARGETS: UpdateTarget[] = ['bleno', 'controller', 'api'];
+export const UPDATE_TARGETS: UpdateTarget[] = ['bleno', 'controller', 'shairport-sync', 'api'];
 
 // The API itself goes last because its update restarts this process
-const ALL_ORDER: UpdateTarget[] = ['bleno', 'controller', 'api'];
+const ALL_ORDER: UpdateTarget[] = ['bleno', 'controller', 'shairport-sync', 'api'];
 
 const DIRS = {
   controller: path.join(BEATNIK_HOME, 'beatnik-controller'),
 };
 
-// Targets installed as Debian packages and updated from the latest GitHub release
+// Targets installed as Debian packages from the assets of the latest GitHub release
 interface DebTarget {
-  packageName: string;
+  // Packages to install, main package first. Each needs an asset <package>_<version>_<arch>.deb
+  packages: string[];
   repo: string;
+  // Only update if the main package is installed (404 otherwise), so a script install is left alone
+  requireInstalled: boolean;
+  // Run `apt-get update` first: the packages pull in libraries from the Debian repositories
+  refreshIndex: boolean;
   // The API restarts itself during the update, so apt must run outside this service
   detached: boolean;
+  // dpkg policy for edited config files: keep the local file (confold) or take the package's (confnew)
+  conffiles: 'confold' | 'confnew';
+  // Skip apt's recommended packages (e.g. graphics drivers recommended by the FFmpeg libraries)
+  noRecommends?: boolean;
 }
 
 const DEB_TARGETS: Partial<Record<UpdateTarget, DebTarget>> = {
-  bleno: { packageName: 'beatnik-bleno', repo: 'byrdsandbytes/beatnik-bleno', detached: false },
-  api: { packageName: 'beatnik-hardware-api', repo: 'byrdsandbytes/beatnik-hardware-api', detached: true },
+  bleno: {
+    packages: ['beatnik-bleno'],
+    repo: 'byrdsandbytes/beatnik-bleno',
+    requireInstalled: true,
+    refreshIndex: false,
+    detached: false,
+    conffiles: 'confold',
+  },
+  // Beatnik builds of Shairport Sync 5 and its AirPlay 2 timing daemon, released together
+  // (their shared memory interface versions must match). The shairport-sync package replaces
+  // the Debian package of the same name. Its /etc/shairport-sync.conf pins the stdout format
+  // Snapserver expects, so it must win over the config of the previous package (confnew; the
+  // old file is kept as .dpkg-old).
+  'shairport-sync': {
+    packages: ['shairport-sync', 'nqptp'],
+    repo: 'byrdsandbytes/beatnik-shairport-sync',
+    requireInstalled: false,
+    refreshIndex: true,
+    detached: false,
+    conffiles: 'confnew',
+    noRecommends: true,
+  },
+  api: {
+    packages: ['beatnik-hardware-api'],
+    repo: 'byrdsandbytes/beatnik-hardware-api',
+    requireInstalled: true,
+    refreshIndex: false,
+    detached: true,
+    conffiles: 'confold',
+  },
 };
+
+interface ReleaseDeb {
+  packageName: string;
+  version: string;
+  name: string;
+  url: string;
+}
 
 // Debian packages are checked first (in order), then the binary's version output
 interface ComponentSource {
@@ -79,7 +124,8 @@ interface ComponentSource {
 const COMPONENTS: Record<ComponentTarget, ComponentSource> = {
   // Bundled with the API package (bin/camilladsp), so it is updated together with `api`
   camilladsp: { packages: [], binary: getCamillaBinary(), versionArgs: ['--version'] },
-  'shairport-sync': { packages: ['shairport-sync'], binary: 'shairport-sync', versionArgs: ['-V'] },
+  // AirPlay 2 timing daemon, installed together with `shairport-sync`
+  nqptp: { packages: ['nqptp'], binary: 'nqptp', versionArgs: ['-V'] },
   librespot: { packages: ['raspotify', 'librespot'], binary: 'librespot', versionArgs: ['--version'] },
   snapserver: { packages: ['snapserver'], binary: 'snapserver', versionArgs: ['--version'] },
   snapclient: { packages: ['snapclient'], binary: 'snapclient', versionArgs: ['--version'] },
@@ -90,6 +136,7 @@ const COMPONENT_TARGETS = Object.keys(COMPONENTS) as ComponentTarget[];
 const DOWNLOAD_DIR = '/tmp/beatnik-update';
 
 const tail = (text: string) => text.trim().slice(-MAX_OUTPUT_CHARS);
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export class UpdateService {
   private statuses = new Map<UpdateTarget, UpdateStatus>(
@@ -128,14 +175,12 @@ export class UpdateService {
   }
 
   private async assertAvailable(target: UpdateTarget): Promise<void> {
-    if (target === 'controller') return; // Docker only needs the container, not a directory
+    const deb = DEB_TARGETS[target];
+    if (!deb?.requireInstalled) return; // Docker only needs the container, not a directory
 
-    if (DEB_TARGETS[target]) {
-      const { packageName } = DEB_TARGETS[target]!;
-      if (!(await this.getInstalledVersion(packageName))) {
-        throw new UpdateError(`Cannot update ${target}: package ${packageName} is not installed`, 404);
-      }
-      return;
+    const [packageName] = deb.packages;
+    if (!(await this.getInstalledVersion(packageName))) {
+      throw new UpdateError(`Cannot update ${target}: package ${packageName} is not installed`, 404);
     }
   }
 
@@ -185,6 +230,7 @@ export class UpdateService {
   private async execute(target: UpdateTarget): Promise<{ message: string; output?: string }> {
     switch (target) {
       case 'bleno':
+      case 'shairport-sync':
       case 'api':
         return this.updateDeb(target);
       case 'controller':
@@ -192,15 +238,23 @@ export class UpdateService {
     }
   }
 
-  /** Runs docker with root privileges (via sudo when not already root). */
-  private async docker(args: string[], cwd?: string) {
+  /** Runs a command with root privileges (via sudo when not already root). */
+  private async asRoot(file: string, args: string[], options: { cwd?: string; timeout?: number } = {}) {
     const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-    const [file, fileArgs] = isRoot ? ['docker', args] : ['sudo', ['-n', 'docker', ...args]];
-    return execFileAsync(file, fileArgs, {
-      cwd,
-      timeout: UPDATE_TIMEOUT_MS,
+    const [command, commandArgs] = isRoot ? [file, args] : ['sudo', ['-n', file, ...args]];
+    return execFileAsync(command, commandArgs, {
+      cwd: options.cwd,
+      timeout: options.timeout ?? UPDATE_TIMEOUT_MS,
       maxBuffer: 10 * 1024 * 1024,
     });
+  }
+
+  private docker(args: string[], cwd?: string) {
+    return this.asRoot('docker', args, { cwd });
+  }
+
+  private systemctl(args: string[]) {
+    return this.asRoot('systemctl', args, { timeout: 60_000 });
   }
 
   private async updateController() {
@@ -275,8 +329,8 @@ export class UpdateService {
   }
 
   /**
-   * Installed versions of the API, bleno (Debian packages), the controller (Docker image)
-   * and the audio components (CamillaDSP, Shairport Sync, librespot, Snapserver, Snapclient).
+   * Installed versions of the API, bleno, Shairport Sync (Debian packages), the controller
+   * (Docker image) and the audio components (CamillaDSP, nqptp, librespot, Snapserver, Snapclient).
    */
   async getVersions(): Promise<VersionInfo[]> {
     return Promise.all([
@@ -287,15 +341,19 @@ export class UpdateService {
 
   private async getVersion(target: UpdateTarget): Promise<VersionInfo> {
     const deb = DEB_TARGETS[target];
-    if (deb) {
-      let version = await this.getInstalledVersion(deb.packageName);
-      if (!version && target === 'api') {
-        // Not installed as a package (e.g. source install): use package.json
-        version = await this.getPackageJsonVersion();
-      }
-      return { target, installed: version !== null, version, updatable: true };
+    if (!deb) return this.getControllerVersion();
+
+    const [packageName] = deb.packages;
+    let version = await this.getInstalledVersion(packageName);
+    if (!version && target === 'api') {
+      // Not installed as a package (e.g. source install): use package.json
+      version = await this.getPackageJsonVersion();
     }
-    return this.getControllerVersion();
+    if (!version && target === 'shairport-sync') {
+      // Built from source (older OS images): ask the binary
+      version = await this.getBinaryVersion('shairport-sync', ['-V']);
+    }
+    return { target, installed: version !== null, version, updatable: true };
   }
 
   private async getComponentVersion(target: ComponentTarget): Promise<VersionInfo> {
@@ -357,13 +415,29 @@ export class UpdateService {
     }
   }
 
+  /** True if the installed Debian version is the same as or newer than the candidate. */
+  private async isUpToDate(installed: string | null, candidate: string): Promise<boolean> {
+    if (!installed) return false;
+    try {
+      await execFileAsync('dpkg', ['--compare-versions', installed, 'ge', candidate]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private async getArchitecture(): Promise<string> {
     const { stdout } = await execFileAsync('dpkg', ['--print-architecture']);
     return stdout.trim();
   }
 
-  /** Finds the latest release and the .deb asset matching this device's architecture. */
-  private async getLatestDeb(target: DebTarget): Promise<{ version: string; name: string; url: string }> {
+  /**
+   * Finds the latest release and, for every package of the target, the .deb asset matching
+   * this device's architecture. The version is the one in the asset name
+   * (<package>_<version>_<arch>.deb), not the release tag: the beatnik-shairport-sync release
+   * carries two packages with their own versions.
+   */
+  private async getLatestDebs(target: DebTarget): Promise<ReleaseDeb[]> {
     const response = await fetch(`https://api.github.com/repos/${target.repo}/releases/latest`, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'beatnik-hardware-api' },
       signal: AbortSignal.timeout(30_000),
@@ -376,15 +450,18 @@ export class UpdateService {
       tag_name: string;
       assets: { name: string; browser_download_url: string }[];
     };
-    const version = release.tag_name.replace(/^v/, '');
     const arch = await this.getArchitecture();
-    const asset = release.assets.find(
-      (a) => a.name.startsWith(`${target.packageName}_`) && (a.name.endsWith(`_${arch}.deb`) || a.name.endsWith('_all.deb'))
-    );
-    if (!asset) {
-      throw new Error(`No ${target.packageName} .deb for ${arch} found in release ${release.tag_name}`);
-    }
-    return { version, name: asset.name, url: asset.browser_download_url };
+
+    return target.packages.map((packageName) => {
+      const pattern = new RegExp(`^${escapeRegExp(packageName)}_(.+)_(${escapeRegExp(arch)}|all)\\.deb$`);
+      for (const asset of release.assets) {
+        const match = asset.name.match(pattern);
+        if (match) {
+          return { packageName, version: match[1], name: asset.name, url: asset.browser_download_url };
+        }
+      }
+      throw new Error(`No ${packageName} .deb for ${arch} found in release ${release.tag_name}`);
+    });
   }
 
   private async download(url: string, name: string): Promise<string> {
@@ -401,51 +478,98 @@ export class UpdateService {
   }
 
   /**
-   * Downloads the latest release .deb and installs it with apt, which upgrades the
-   * package in place and restarts its service (same as the manual update guides).
+   * Downloads the .deb packages of the latest release and installs them with apt, which
+   * upgrades them in place and restarts their services (same as the manual update guides).
    */
   private async updateDeb(target: UpdateTarget) {
     const deb = DEB_TARGETS[target]!;
-    const installed = await this.getInstalledVersion(deb.packageName);
-    const latest = await this.getLatestDeb(deb);
+    const latest = await this.getLatestDebs(deb);
+    const installed = await Promise.all(deb.packages.map((name) => this.getInstalledVersion(name)));
+    const upToDate = await Promise.all(latest.map((asset, i) => this.isUpToDate(installed[i], asset.version)));
 
-    if (installed === latest.version) {
-      return { message: `${deb.packageName} is already up to date (${installed})` };
+    if (upToDate.every(Boolean)) {
+      const list = latest.map((asset, i) => `${asset.packageName} (${installed[i]})`).join(' and ');
+      return { message: `${list} ${latest.length > 1 ? 'are' : 'is'} already up to date` };
     }
 
-    const filePath = await this.download(latest.url, latest.name);
+    const changes = latest
+      .map((asset, i) => `${asset.packageName} ${installed[i] ?? '(not installed)'} -> ${asset.version}`)
+      .join(', ');
+    const files: string[] = [];
+    for (const asset of latest) {
+      files.push(await this.download(asset.url, asset.name));
+    }
     const aptArgs = [
       'install', '-y',
-      '-o', 'Dpkg::Options::=--force-confold', // keep locally edited service files, no prompt
-      filePath,
+      '-o', `Dpkg::Options::=--force-${deb.conffiles}`, // no prompt about edited config files
+      ...(deb.noRecommends ? ['--no-install-recommends'] : []),
+      ...files,
     ];
-    const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-    const sudo = isRoot ? [] : ['sudo', '-n'];
+    const aptEnv = ['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get'];
 
     if (deb.detached) {
       // Own systemd unit so apt survives the restart of this service
       const unit = `beatnik-api-update-${Date.now()}`;
-      const [file, ...prefix] = [...sudo, 'systemd-run'];
-      await execFileAsync(
-        file,
-        [...prefix, `--unit=${unit}`, '--collect', '--setenv=DEBIAN_FRONTEND=noninteractive', 'apt-get', ...aptArgs],
+      await this.asRoot(
+        'systemd-run',
+        [`--unit=${unit}`, '--collect', '--setenv=DEBIAN_FRONTEND=noninteractive', 'apt-get', ...aptArgs],
         { timeout: 30_000 }
       );
       return {
-        message: `Updating ${deb.packageName} ${installed} -> ${latest.version}. The service will restart shortly.`,
+        message: `Updating ${changes}. The service will restart shortly.`,
         output: `Running as systemd unit ${unit}. Follow with: journalctl -u ${unit}`,
       };
     }
 
-    const [file, ...prefix] = [...sudo, 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get'];
-    const { stdout, stderr } = await execFileAsync(file, [...prefix, ...aptArgs], {
-      timeout: UPDATE_TIMEOUT_MS,
-      maxBuffer: 10 * 1024 * 1024,
-    });
+    let output = '';
+    if (deb.refreshIndex) {
+      // A stale package index makes apt fail on the new dependencies; without network the
+      // download above would already have failed, so an error here is only reported
+      try {
+        const update = await this.asRoot(aptEnv[0], [...aptEnv.slice(1), 'update']);
+        output += `${update.stdout}\n${update.stderr}\n`;
+      } catch (error: any) {
+        output += `apt-get update failed, continuing with the existing package index:\n${error?.stderr ?? error}\n`;
+      }
+    }
+
+    const { stdout, stderr } = await this.asRoot(aptEnv[0], [...aptEnv.slice(1), ...aptArgs]);
+    output += `${stdout}\n${stderr}`;
+
+    const notes = target === 'shairport-sync' ? await this.afterShairportSyncUpdate() : [];
     return {
-      message: `${deb.packageName} updated ${installed} -> ${latest.version}`,
-      output: tail(`${stdout}\n${stderr}`),
+      message: [`Updated ${changes}`, ...notes].join('. '),
+      output: tail(output),
     };
+  }
+
+  /**
+   * Snapserver starts its own Shairport Sync instances, so the standalone service stays off,
+   * nqptp (AirPlay 2 timing) must run, and Snapserver has to restart to use the new binary:
+   * the instances it started keep running the old one until then.
+   */
+  private async afterShairportSyncUpdate(): Promise<string[]> {
+    const notes: string[] = [];
+
+    await this.systemctl(['disable', '--now', 'shairport-sync.service']).catch(() => undefined);
+    await this.systemctl(['enable', '--now', 'nqptp.service']).catch((error) => {
+      notes.push(`nqptp could not be started (${this.failureMessage(error)}), AirPlay 2 needs it`);
+    });
+
+    const snapserverActive = await this.systemctl(['is-active', '--quiet', 'snapserver']).then(() => true, () => false);
+    if (snapserverActive) {
+      await this.systemctl(['restart', 'snapserver']);
+      notes.push('Snapserver restarted so it uses the new Shairport Sync');
+    } else {
+      notes.push('Snapserver is not running, nothing to restart');
+    }
+
+    // A source build from an older OS image would shadow the package in PATH
+    const sourceBuild = '/usr/local/bin/shairport-sync';
+    if (await fs.access(sourceBuild).then(() => true, () => false)) {
+      notes.push(`Warning: ${sourceBuild} exists and takes precedence over the package, remove it`);
+    }
+    return notes;
   }
 }
 

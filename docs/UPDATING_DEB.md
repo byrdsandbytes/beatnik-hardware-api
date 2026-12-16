@@ -54,7 +54,25 @@ sudo sh /var/lib/beatnik-hardware-api/camilladsp/backup-v2-*/restore.sh
 ```
 If there is more than one `backup-v2-*` folder, run the `restore.sh` of the oldest one.
 
+## Updating Shairport Sync
+
+Beatnik builds of Shairport Sync 5 (AirPlay 1 and 2) and its timing daemon NQPTP are released as `.deb` packages in [beatnik-shairport-sync](https://github.com/byrdsandbytes/beatnik-shairport-sync). The in-app route `POST /api/update/shairport-sync` installs the latest release. By hand:
+
+1. Download both packages from the [latest release](https://github.com/byrdsandbytes/beatnik-shairport-sync/releases/latest), `shairport-sync_<version>_arm64.deb` and `nqptp_<version>_arm64.deb`.
+2. Install them. `--force-confnew` takes the packaged `/etc/shairport-sync.conf`, which pins the output format Snapserver expects; the previous file is kept as `/etc/shairport-sync.conf.dpkg-old`:
+   ```bash
+   sudo apt-get update
+   sudo apt-get install --no-install-recommends -o Dpkg::Options::="--force-confnew" ./nqptp_*.deb ./shairport-sync_*.deb
+   ```
+3. Snapserver starts its own Shairport Sync instances, so the standalone service must stay off. Restart Snapserver so its instances use the new binary:
+   ```bash
+   sudo systemctl disable --now shairport-sync
+   sudo systemctl restart snapserver
+   ```
+
+Verification, rollback and the reasons behind this are in that repository's README and concept document.
+
 ## Notes
 
 - Updates are manual; the package does not add an apt repository.
-- The in-app update route (`POST /api/update/api`) performs the same steps automatically: it downloads the latest `.deb` from GitHub and installs it with `apt-get` (keeping edited service files). It requires the package install; for the script install use `./setup.sh`.
+- The in-app update route (`POST /api/update/api`) performs the same steps automatically: it downloads the latest `.deb` from GitHub and installs it with `apt-get` (keeping edited service files). It requires the package install; for the script install use `./setup.sh`. `POST /api/update/shairport-sync` does the same for the Shairport Sync section above.

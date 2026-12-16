@@ -15,15 +15,15 @@ export interface NetworkQuality {
 }
 
 // Updatable through /api/update (see update.service.ts)
-export type UpdateTarget = 'bleno' | 'controller' | 'api';
-// Version is reported only, these cannot be updated through the API
-export type ComponentTarget = 'camilladsp' | 'shairport-sync' | 'librespot' | 'snapserver' | 'snapclient';
+export type UpdateTarget = 'bleno' | 'controller' | 'shairport-sync' | 'api';
+// Version is reported only, these are updated together with api (camilladsp) or shairport-sync (nqptp)
+export type ComponentTarget = 'camilladsp' | 'nqptp' | 'librespot' | 'snapserver' | 'snapclient';
 
 export interface VersionInfo {
   target: UpdateTarget | ComponentTarget;
   installed: boolean;
   version: string | null;          // null if not installed or unknown
-  updatable: boolean;              // True for bleno, controller and api
+  updatable: boolean;              // True for bleno, controller, shairport-sync and api
   image?: string;                  // Controller only: Docker image reference
   imageId?: string;                // Controller only: image ID of the running container
 }

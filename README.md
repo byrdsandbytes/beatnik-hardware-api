@@ -48,16 +48,17 @@ See `examples/system.service.ts` for an Angular client.
 | POST | `/restart-client` | Restart Snapclient |
 
 ### Update (`/api/update`)
-Updates run in the background (`202 Accepted`); poll `/status`. Only one update runs at a time (`409` otherwise). `bleno` and `api` require the Debian package to be installed (`404` otherwise); the controller repository is expected in `$BEATNIK_HOME` (default `/home/beatnik`). CamillaDSP and its configs ship with the API package, so updating `api` also updates CamillaDSP; there is no separate CamillaDSP update.
+Updates run in the background (`202 Accepted`); poll `/status`. Only one update runs at a time (`409` otherwise). `bleno` and `api` require the Debian package to be installed (`404` otherwise); the controller repository is expected in `$BEATNIK_HOME` (default `/home/beatnik`). CamillaDSP and its configs ship with the API package, so updating `api` also updates CamillaDSP; there is no separate CamillaDSP update. `shairport-sync` installs the Beatnik builds of Shairport Sync 5 and NQPTP from the latest [beatnik-shairport-sync](https://github.com/byrdsandbytes/beatnik-shairport-sync) release over the Debian package; that repository holds the packaging and the concept.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`), and of the audio components `camilladsp`, `shairport-sync`, `librespot` (`raspotify` package), `snapserver`, `snapclient` (Debian package version, else parsed from the binary's `--version` output). `camilladsp` is the binary bundled with the API package. `updatable` is `true` only for `api`, `bleno` and `controller`; `installed: false` / `version: null` if missing |
+| GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno`, `shairport-sync` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`), and of the audio components `camilladsp`, `nqptp`, `librespot` (`raspotify` package), `snapserver`, `snapclient` (Debian package version, else parsed from the binary's `--version` output). `camilladsp` is the binary bundled with the API package. `updatable` is `true` only for `api`, `bleno`, `controller` and `shairport-sync`; `installed: false` / `version: null` if missing |
 | GET | `/status` | `{ busy, targets[] }` – state and log tail of the last update per target |
 | POST | `/bleno` | Install the latest `beatnik-bleno` `.deb` release with apt (skipped if already up to date) |
 | POST | `/controller` | `docker compose pull` + `docker compose up -d` in `~/beatnik-controller` (recreates the container if the image changed). Without a `docker-compose.yml` it only runs `docker pull` on the image of the `beatnik-controller` container |
+| POST | `/shairport-sync` | Install the `shairport-sync` and `nqptp` `.deb` packages of the latest [beatnik-shairport-sync](https://github.com/byrdsandbytes/beatnik-shairport-sync) release with apt (skipped if already up to date). The packaged `/etc/shairport-sync.conf` replaces the existing one (kept as `.dpkg-old`), the standalone `shairport-sync.service` stays disabled because Snapserver starts its own instances, `nqptp` is started, and Snapserver is restarted if it is running (AirPlay stops for a few seconds) |
 | POST | `/api` | Install the latest `beatnik-hardware-api` `.deb` release with apt in a transient systemd unit (the service restarts) |
-| POST | `/all` | All of the above in order, API last |
+| POST | `/all` | All of the above in order: `bleno`, `controller`, `shairport-sync`, `api` last |
 
 Optional env vars: `BEATNIK_USER`, `BEATNIK_HOME`, `CONTROLLER_CONTAINER`, `CONTROLLER_IMAGE`. See `examples/update.service.ts` for an Angular client.
 

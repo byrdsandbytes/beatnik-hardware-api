@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, of, timer } from 'rxjs';
 import { catchError, switchMap, takeWhile } from 'rxjs/operators';
 
-export type UpdateTarget = 'bleno' | 'controller' | 'api';
+export type UpdateTarget = 'bleno' | 'controller' | 'shairport-sync' | 'api';
 export type UpdateState = 'idle' | 'running' | 'success' | 'failed';
 
 export interface UpdateStatus {
@@ -25,14 +25,15 @@ export interface UpdateOffline {
   offline: true;
 }
 
-// Reported by /versions only, these cannot be updated through the API
-export type ComponentTarget = 'camilladsp' | 'shairport-sync' | 'librespot' | 'snapserver' | 'snapclient';
+// Reported by /versions only, these cannot be updated on their own
+// (camilladsp ships with api, nqptp with shairport-sync)
+export type ComponentTarget = 'camilladsp' | 'nqptp' | 'librespot' | 'snapserver' | 'snapclient';
 
 export interface VersionInfo {
   target: UpdateTarget | ComponentTarget;
   installed: boolean;
   version: string | null;
-  updatable: boolean; // True for bleno, controller and api
+  updatable: boolean; // True for bleno, controller, shairport-sync and api
   image?: string; // Controller only
   imageId?: string; // Controller only
 }
@@ -62,8 +63,8 @@ export class UpdateService {
   }
 
   /**
-   * Get the installed versions of api, bleno, controller and the audio components
-   * (camilladsp, shairport-sync, librespot, snapserver, snapclient)
+   * Get the installed versions of api, bleno, controller, shairport-sync and the audio
+   * components (camilladsp, nqptp, librespot, snapserver, snapclient)
    */
   getVersions(): Observable<{ versions: VersionInfo[] }> {
     return this.http.get<{ versions: VersionInfo[] }>(`${this.apiUrl}/versions`);
@@ -74,7 +75,9 @@ export class UpdateService {
    * - 'bleno' and 'api' install the latest .deb release with apt (404 if the package is not installed).
    *   If the installed version is already the latest, the status message says so.
    * - 'controller' pulls the latest Docker image.
-   * - 'all' runs bleno, controller and api in that order; it stops at the first failure.
+   * - 'shairport-sync' installs the Shairport Sync and nqptp .deb packages attached to the latest API
+   *   release and restarts Snapserver if it is running (AirPlay is interrupted for a few seconds).
+   * - 'all' runs bleno, controller, shairport-sync and api in that order; it stops at the first failure.
    * Responds with 409 if another update is already running.
    */
   update(target: UpdateTarget | 'all'): Observable<StartUpdateResponse> {
