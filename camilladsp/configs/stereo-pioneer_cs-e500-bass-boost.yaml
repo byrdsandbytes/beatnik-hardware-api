@@ -7,12 +7,12 @@ devices:
     type: Alsa
     channels: 2
     device: hw:Loopback,1,0
-    format: S32LE
+    format: S32_LE
   playback:
     type: Alsa
     channels: 2
     device: plughw:CARD=sndrpihifiberry,DEV=0
-    format: S32LE
+    format: S32_LE
 filters:
   MasterVolume:
     type: Gain
@@ -55,7 +55,7 @@ filters:
       gain: -2
 pipeline:
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - MasterVolume
       - Highpass
@@ -64,7 +64,7 @@ pipeline:
       - BoostMids
       - TameTrebleHarshness
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - MasterVolume
       - Highpass

@@ -15,7 +15,7 @@ export interface NetworkQuality {
 }
 
 // Updatable through /api/update (see update.service.ts)
-export type UpdateTarget = 'bleno' | 'controller' | 'api';
+export type UpdateTarget = 'bleno' | 'controller' | 'api' | 'raspotify';
 // Version is reported only, these cannot be updated through the API
 export type ComponentTarget = 'camilladsp' | 'shairport-sync' | 'librespot' | 'snapserver' | 'snapclient';
 
@@ -23,7 +23,7 @@ export interface VersionInfo {
   target: UpdateTarget | ComponentTarget;
   installed: boolean;
   version: string | null;          // null if not installed or unknown
-  updatable: boolean;              // True for bleno, controller and api
+  updatable: boolean;              // True for bleno, controller, api and raspotify
   image?: string;                  // Controller only: Docker image reference
   imageId?: string;                // Controller only: image ID of the running container
 }
@@ -47,9 +47,9 @@ export interface SystemInfo {
 })
 export class SystemService {
   // TODO: Update this URL to point to your Raspberry Pi's IP address and port
-  // e.g., 'http://192.168.1.100:3000/api/system'
+  // e.g., 'http://192.168.1.100:4410/api/system'
   // Or use a proxy.conf.json in Angular to forward /api requests
-  private apiUrl = 'http://localhost:3000/api/system';
+  private apiUrl = 'http://localhost:4410/api/system';
 
   constructor(private http: HttpClient) {}
 

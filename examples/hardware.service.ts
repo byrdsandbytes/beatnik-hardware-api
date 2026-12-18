@@ -22,6 +22,24 @@ export interface HardwareStatus {
   eepromReadDisabled: boolean;
   camillaConfigFile: string;        // Active playback (default) CamillaDSP config
   preampConfigFile: string | null;  // Active line-in (preamp) config, null if no preamp is set up
+  camillaMigration: CamillaMigrationReport | null; // CamillaDSP v4 config migration, null if it has not run
+}
+
+export interface CamillaMigrationReport {
+  configFormat: 4;
+  camillaDspBinary: string;
+  migratedAt: string;             // ISO timestamp
+  backupDir: string | null;       // Previous configs + restore.sh, null if there was nothing to migrate
+  files: {
+    instance: 'configs' | 'preamp';
+    file: string;
+    status: 'migrated' | 'unchanged' | 'failed'; // failed: kept as it was, CamillaDSP v4 rejects it
+    checked: boolean;
+    error?: string;
+  }[];
+  // Active configs that CamillaDSP rejected and that were replaced by a bundled default
+  fallbacks: { instance: 'configs' | 'preamp'; from: string; to: string }[];
+  errors: string[];
 }
 
 export interface CamillaConfigList {
@@ -49,9 +67,9 @@ export interface ApplyResponse {
 })
 export class HardwareService {
   // TODO: Update this URL to point to your Raspberry Pi's IP address and port
-  // e.g., 'http://192.168.1.100:3000/api/hardware'
+  // e.g., 'http://192.168.1.100:4410/api/hardware'
   // Or use a proxy.conf.json in Angular to forward /api requests
-  private apiUrl = 'http://localhost:3000/api/hardware';
+  private apiUrl = 'http://localhost:4410/api/hardware';
 
   constructor(private http: HttpClient) {}
 

@@ -138,3 +138,6 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .DS_Store
+
+# CamillaDSP binary downloaded by scripts/fetch-camilladsp.sh
+/bin/

@@ -8,11 +8,20 @@ Microservice for managing audio hardware, Snapcast, and system settings on a Ras
 
 ## Installation
 
-See the [Installation & Updating Guide](INSTALL.md) for setup, updates, and systemd configuration. To remove the service, see the [Uninstall Guide](UNINSTALL.md). Prefer `apt`? See the Debian package guides: [Install](INSTALL_DEB.md), [Update](UPDATING_DEB.md), [Uninstall](UNINSTALL_DEB.md). Developers: see [Build from Source](BUILD_FROM_SOURCE.md).
+See the [Installation & Updating Guide](docs/INSTALL.md) for setup, updates, and systemd configuration. To remove the service, see the [Uninstall Guide](docs/UNINSTALL.md). Prefer `apt`? See the Debian package guides: [Install](docs/INSTALL_DEB.md), [Update](docs/UPDATING_DEB.md), [Uninstall](docs/UNINSTALL_DEB.md). Developers: see [Build from Source](docs/BUILD_FROM_SOURCE.md).
 
 ## API
 
-Base URL: `http://localhost:3000`
+Base URL: `http://localhost:4410`
+
+### Ports
+
+| Port | Status |
+|---|---|
+| `4410` | Current port. Advertised via mDNS (`_beatnik._tcp`). Override with the `PORT` env var |
+| `3000` | **Deprecated** since 0.9.0, removed in the first release after **2027-12-31**. Serves the same API; responses carry `Deprecation` and `Sunset` headers and the first request per client is logged as a warning. Override with the `LEGACY_PORT` env var, `LEGACY_PORT=0` disables it |
+
+Clients should use the port from the mDNS record and fall back to `4410`.
 
 ### Hardware (`/api/hardware`)
 | Method | Path | Description |
@@ -28,7 +37,7 @@ Base URL: `http://localhost:3000`
 | PUT | `/camilla/preamp/configs/default` | Set the active preamp config and restart the preamp service: `{ "fileName": "vinyl-riaa-static-48k.yml" }` |
 | POST | `/reboot` | Reboot the Pi |
 
-`/status` also returns `preampConfigFile` (`null` if no preamp instance is set up). The preamp instance works like the main one: the active config is the symlink `client_config.yml` in its config folder, which the preamp service must use as its config file. HAT settings are not applied to it.
+`/status` also returns `preampConfigFile` (`null` if no preamp instance is set up) and `camillaMigration`, the result of the CamillaDSP v4 config migration (`null` if it has not run; see [INSTALL_DEB.md](docs/INSTALL_DEB.md#what-the-package-installs)). Setting a config and applying a HAT validate the config with `camilladsp --check` first and fail with `400`/`500` and the reason if CamillaDSP rejects it. The preamp instance works like the main one: the active config is the symlink `client_config.yml` in its config folder, which the preamp service must use as its config file. HAT settings are not applied to it.
 
 ### System (`/api/system`)
 | Method | Path | Description |
@@ -48,22 +57,23 @@ See `examples/system.service.ts` for an Angular client.
 | POST | `/restart-client` | Restart Snapclient |
 
 ### Update (`/api/update`)
-Updates run in the background (`202 Accepted`); poll `/status`. Only one update runs at a time (`409` otherwise). `bleno` and `api` require the Debian package to be installed (`404` otherwise); the controller repository is expected in `$BEATNIK_HOME` (default `/home/beatnik`). CamillaDSP configs ship with the API package, so there is no separate CamillaDSP update.
+Updates run in the background (`202 Accepted`); poll `/status`. Only one update runs at a time (`409` otherwise). `bleno`, `api` and `raspotify` require the Debian package to be installed (`404` otherwise); the controller repository is expected in `$BEATNIK_HOME` (default `/home/beatnik`). CamillaDSP and its configs ship with the API package, so updating `api` also updates CamillaDSP; there is no separate CamillaDSP update.
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`), and of the audio components `camilladsp`, `shairport-sync`, `librespot` (`raspotify` package), `snapserver`, `snapclient` (Debian package version, else parsed from the binary's `--version` output). `updatable` is `true` only for `api`, `bleno` and `controller`; `installed: false` / `version: null` if missing |
+| GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno`, `raspotify` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`), and of the audio components `camilladsp`, `shairport-sync`, `librespot` (the binary shipped by `raspotify`), `snapserver`, `snapclient` (Debian package version, else parsed from the binary's `--version` output). `camilladsp` is the binary bundled with the API package. `updatable` is `true` only for `api`, `bleno`, `controller` and `raspotify`; `installed: false` / `version: null` if missing |
 | GET | `/status` | `{ busy, targets[] }` – state and log tail of the last update per target |
 | POST | `/bleno` | Install the latest `beatnik-bleno` `.deb` release with apt (skipped if already up to date) |
 | POST | `/controller` | `docker compose pull` + `docker compose up -d` in `~/beatnik-controller` (recreates the container if the image changed). Without a `docker-compose.yml` it only runs `docker pull` on the image of the `beatnik-controller` container |
+| POST | `/raspotify` | `apt-get update` (only the raspotify repository, if `/etc/apt/sources.list.d/raspotify.list` exists) + `apt-get install --only-upgrade raspotify`; keeps the local `/etc/raspotify/conf` |
 | POST | `/api` | Install the latest `beatnik-hardware-api` `.deb` release with apt in a transient systemd unit (the service restarts) |
-| POST | `/all` | All of the above in order, API last |
+| POST | `/all` | All of the above in order (`bleno`, `controller`, `raspotify`, `api`), API last |
 
 Optional env vars: `BEATNIK_USER`, `BEATNIK_HOME`, `CONTROLLER_CONTAINER`, `CONTROLLER_IMAGE`. See `examples/update.service.ts` for an Angular client.
 
 Example:
 ```bash
-curl -X POST http://localhost:3000/api/hardware/apply \
+curl -X POST http://localhost:4410/api/hardware/apply \
   -H "Content-Type: application/json" \
   -d '{"hatId": "hifiberry-amp"}'
 ```
@@ -86,4 +96,4 @@ CONFIG_PATH=./test-config.txt CAMILLA_CONFIG_DIR=./test-camilla-configs CAMILLA_
 ## Notes
 
 - Applying a HAT overwrites `config.txt` and the active CamillaDSP config; back up existing configs before use.
-- Release artifacts are built automatically via GitHub Actions on version tags (see [Releases](https://github.com/byrdsandbytes/beatnik-hardware-api/releases)).
+- Release artifacts are built automatically via GitHub Actions on version tags and published as pre-releases; promoting one to a release (which devices then install) is a manual step (see [Releases](https://github.com/byrdsandbytes/beatnik-hardware-api/releases)).

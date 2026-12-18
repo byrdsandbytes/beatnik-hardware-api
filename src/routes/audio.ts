@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { ConfigService } from '../services/config.service';
 import { CamillaService, PREAMP_CAMILLA_OPTIONS } from '../services/camilla.service';
 import { DetectionService } from '../services/detection.service';
+import { readMigrationReport } from '../services/camilla-migration';
 import { SUPPORTED_HATS, hasHeadphoneJack, hasDualHdmi } from '../types/hats';
 import { getPiModel } from '../services/system.service';
 import { exec } from 'child_process';
@@ -113,13 +114,14 @@ export async function audioRoutes(fastify: FastifyInstance) {
   // GET /api/hardware/status
   // Gibt zurück: Was ist eingestellt? Was wurde erkannt?
   fastify.get('/status', async () => {
-    const [active, detected, eepromDisabled, camillaConfigFile, preampConfigFile] = await Promise.all([
+    const [active, detected, eepromDisabled, camillaConfigFile, preampConfigFile, camillaMigration] = await Promise.all([
       configService.getActiveConfig(),
       detectionService.detectConnectedHat(),
       configService.isEepromReadDisabled(),
       camillaService.getDefaultConfig(),
       // Preamp is optional, a missing setup must not break the status route
-      preampCamillaService.getDefaultConfig().catch(() => null)
+      preampCamillaService.getDefaultConfig().catch(() => null),
+      readMigrationReport()
     ]);
 
     return {
@@ -128,7 +130,9 @@ export async function audioRoutes(fastify: FastifyInstance) {
       isMatch: active?.id === detected?.id,
       eepromReadDisabled: eepromDisabled,
       camillaConfigFile,
-      preampConfigFile
+      preampConfigFile,
+      // Result of the CamillaDSP v2 -> v4 config migration, null if it has not run
+      camillaMigration
     };
   });
 
@@ -174,7 +178,10 @@ export async function audioRoutes(fastify: FastifyInstance) {
       };
     } catch (error) {
       request.log.error(error);
-      return reply.code(500).send({ error: 'Failed to apply configuration' });
+      return reply.code(500).send({
+        error: 'Failed to apply configuration',
+        details: error instanceof Error ? error.message : undefined
+      });
     }
   });
 

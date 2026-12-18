@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
 import { systemService } from './system.service';
+import { PORT } from '../config/ports';
 
 // Configurable constants
 const AVAHI_SERVICE_DIR = process.env.AVAHI_SERVICE_DIR || '/etc/avahi/services';
@@ -43,7 +44,7 @@ export class MdnsService {
     const ram = `${gb.toFixed(1)}GB`;
     const version = await getAppVersion();
 
-    console.log(`Starting mDNS advertisement for _beatnik._tcp on port 3000`);
+    console.log(`Starting mDNS advertisement for _beatnik._tcp on port ${PORT}`);
     console.log(`Host: ${hostname}, MAC: ${mac}, Model: ${model}, RAM: ${ram}, v${version}`);
 
     // Create the service definition XML
@@ -55,7 +56,7 @@ export class MdnsService {
       `  <name replace-wildcards="yes">Beatnik Hardware API - %h</name>`,
       `  <service>`,
       `    <type>_beatnik._tcp</type>`,
-      `    <port>3000</port>`,
+      `    <port>${PORT}</port>`,
       `    <txt-record>version=${version}</txt-record>`,
       `    <txt-record>mac=${mac}</txt-record>`,
       `    <txt-record>model=${model}</txt-record>`,

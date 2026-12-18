@@ -7,12 +7,12 @@ devices:
     type: Alsa
     channels: 2
     device: "hw:Loopback,1,0"
-    format: S16LE
+    format: S16_LE
   playback:
     type: Alsa
     channels: 2
     device: plughw:CARD=sndrpihifiberry,DEV=0
-    format: S32LE
+    format: S32_LE
 
 filters:
   # 1. Subsonic Filter: Protects 50-year-old woofers from deep rumble
@@ -79,7 +79,7 @@ pipeline:
   - type: Mixer
     name: stereo
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - subsonic_filter
       - bass_boost
@@ -87,7 +87,7 @@ pipeline:
       - mid_tame
       - treble_adjust
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - subsonic_filter
       - bass_boost

@@ -7,12 +7,12 @@ devices:
     type: Alsa
     channels: 2
     device: "hw:Loopback,1,0"
-    format: S16LE
+    format: S16_LE
   playback:
     type: Alsa
     channels: 2
     device: "plughw:CARD=DigiAMP,DEV=0" # IMPORTANT: Set this to your real DAC
-    format: S16LE
+    format: S16_LE
 
 mixers:
   # Sum the stereo input to two mono outputs
@@ -87,23 +87,23 @@ pipeline:
 
   # Second, apply the master volume to both channels
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - Master_Volume
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - Master_Volume
 
   # Third, apply just the high-pass filter to the TWEETER channel
   - type: Filter
-    channel: 0 # Output channel 0 (Tweeter)
+    channels: [0] # Output channel 0 (Tweeter)
     names:
       - Tweeter_HPF
 
   # Finally, apply bass boost and low-pass filter to the MID-WOOFER channel
   - type: Filter
-    channel: 1 # Output channel 1 (Mid-woofer)
+    channels: [1] # Output channel 1 (Mid-woofer)
     names:
       - Bass_Boost_EQ
       - Midwoofer_LPF

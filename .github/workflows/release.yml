@@ -1,4 +1,11 @@
 name: Build and Release
+# Release flow:
+#   1. `npm version patch|minor|major` bumps package.json and creates the vX.Y.Z commit and tag;
+#      `git push && git push --tags` publishes them.
+#   2. This workflow builds the artifacts and publishes them as a *pre-release*.
+#   3. Promote the pre-release to a release on GitHub once it has been tested on a device.
+# Devices only see promoted releases: setup.sh and POST /api/update/api resolve
+# `releases/latest`, which skips pre-releases and drafts.
 on:
   push:
     tags:
@@ -12,17 +19,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          
+
+      # `npm version` keeps tag and package.json in sync; this catches tags created any other way,
+      # so the version in the .deb always matches the release it is attached to
+      - name: Check tag matches package.json version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}"
+            exit 1
+          fi
+
       - name: Install dependencies and build
         run: |
           npm ci
           npm run pack-pi
           npm ci --omit=dev
+
+      # Every bundled config must be valid for the CamillaDSP version pinned in CAMILLADSP_VERSION
+      - name: Check CamillaDSP configs
+        run: |
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+          scripts/fetch-camilladsp.sh linux-amd64 "$RUNNER_TEMP/camilladsp"
+          scripts/check-camilla-configs.sh "$RUNNER_TEMP/camilladsp/camilladsp"
 
       - name: Build Debian package
         run: |
@@ -30,6 +54,8 @@ jobs:
           ROOT=package_root
           mkdir -p $ROOT/opt/beatnik-hardware-api $ROOT/etc/systemd/system $ROOT/DEBIAN
           cp -r dist camilladsp node_modules package.json $ROOT/opt/beatnik-hardware-api/
+          # CamillaDSP ships with the package, so binary and configs are always updated together
+          scripts/fetch-camilladsp.sh linux-aarch64 $ROOT/opt/beatnik-hardware-api/bin
 
           cp beatnik-hardware.service camilladsp.service camilladsp-preamp.service $ROOT/etc/systemd/system/
 
@@ -38,19 +64,23 @@ jobs:
           Version: ${VERSION}
           Section: base
           Priority: optional
-          Architecture: all
-          Depends: nodejs (>= 22.0.0)
+          Architecture: arm64
+          Depends: nodejs (>= 22.0.0), libasound2
           Maintainer: Beatnik <maintainer@example.com>
           Description: Microservice to configure Raspberry Pi Hardware & CamillaDSP
+           Includes CamillaDSP $(cat CAMILLADSP_VERSION).
           EOF
 
           cat > $ROOT/DEBIAN/postinst <<'EOF'
           #!/bin/sh
           set -e
           systemctl daemon-reload
+          # Migrate the CamillaDSP configs to the bundled version's format before anything restarts.
+          # Runs once (see migration-report.json); a failure must not leave the package half configured.
+          node /opt/beatnik-hardware-api/dist/migrate-camilla.js device || true
           systemctl enable beatnik-hardware.service
           systemctl restart beatnik-hardware.service
-          # CamillaDSP binary is not part of this package; do not fail the install without it.
+          # A CamillaDSP service that fails to start must not fail the install.
           # --no-block: camilladsp-preamp waits without a time limit for the Snapserver line-in pipe
           # (ExecStartPre), so a blocking restart would hang apt on devices without Snapserver.
           systemctl enable camilladsp.service || true
@@ -75,11 +105,14 @@ jobs:
           EOF
           chmod 755 $ROOT/DEBIAN/postinst $ROOT/DEBIAN/prerm
 
-          dpkg-deb --root-owner-group --build $ROOT beatnik-hardware-api_${VERSION}_all.deb
+          dpkg-deb --root-owner-group --build $ROOT beatnik-hardware-api_${VERSION}_arm64.deb
 
-      - name: Upload Release Assets
-        uses: softprops/action-gh-release@v1
+      # Always a pre-release: promoting it to the release that devices install is a manual step
+      - name: Create pre-release
+        uses: softprops/action-gh-release@v2
         with:
+          prerelease: true
+          generate_release_notes: true
           files: |
             beatnik-hardware-api.tar.gz
-            beatnik-hardware-api_*_all.deb
+            beatnik-hardware-api_*_arm64.deb

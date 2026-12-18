@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, of, timer } from 'rxjs';
 import { catchError, switchMap, takeWhile } from 'rxjs/operators';
 
-export type UpdateTarget = 'bleno' | 'controller' | 'api';
+export type UpdateTarget = 'bleno' | 'controller' | 'api' | 'raspotify';
 export type UpdateState = 'idle' | 'running' | 'success' | 'failed';
 
 export interface UpdateStatus {
@@ -32,7 +32,7 @@ export interface VersionInfo {
   target: UpdateTarget | ComponentTarget;
   installed: boolean;
   version: string | null;
-  updatable: boolean; // True for bleno, controller and api
+  updatable: boolean; // True for bleno, controller, api and raspotify
   image?: string; // Controller only
   imageId?: string; // Controller only
 }
@@ -48,9 +48,9 @@ export interface StartUpdateResponse {
 })
 export class UpdateService {
   // TODO: Update this URL to point to your Raspberry Pi's IP address and port
-  // e.g., 'http://192.168.1.100:3000/api/update'
+  // e.g., 'http://192.168.1.100:4410/api/update'
   // Or use a proxy.conf.json in Angular to forward /api requests
-  private apiUrl = 'http://localhost:3000/api/update';
+  private apiUrl = 'http://localhost:4410/api/update';
 
   constructor(private http: HttpClient) {}
 
@@ -74,7 +74,8 @@ export class UpdateService {
    * - 'bleno' and 'api' install the latest .deb release with apt (404 if the package is not installed).
    *   If the installed version is already the latest, the status message says so.
    * - 'controller' pulls the latest Docker image.
-   * - 'all' runs bleno, controller and api in that order; it stops at the first failure.
+   * - 'raspotify' upgrades the raspotify package from its apt repository (404 if the package is not installed).
+   * - 'all' runs bleno, controller, raspotify and api in that order; it stops at the first failure.
    * Responds with 409 if another update is already running.
    */
   update(target: UpdateTarget | 'all'): Observable<StartUpdateResponse> {

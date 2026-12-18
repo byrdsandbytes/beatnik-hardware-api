@@ -18,12 +18,12 @@ devices:
     type: Alsa
     channels: 2
     device: "hw:Loopback,1,0" # Capture from the other end of the loopback
-    format: S16LE
+    format: S16_LE
   playback:
     type: Alsa
     channels: 2
     device: "plughw:CARD=sndrpihifiberry,DEV=0" # IMPORTANT: Change to your actual DAC
-    format: S16LE
+    format: S16_LE
 
 filters:
   # --- 3-Band EQ Filters ---
@@ -62,13 +62,13 @@ pipeline:
   # Apply the EQ filters to both Left (0) and Right (1) channels.
   # The order doesn't matter here as they operate on different frequencies.
   - type: Filter
-    channel: 0
+    channels: [0]
     names:
       - Low_EQ
       - Mid_EQ
       - High_EQ
   - type: Filter
-    channel: 1
+    channels: [1]
     names:
       - Low_EQ
       - Mid_EQ

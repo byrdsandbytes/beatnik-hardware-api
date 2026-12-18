@@ -6,11 +6,12 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import { SUPPORTED_HATS, hasDualHdmi } from '../types/hats';
 import { getPiModel } from './system.service';
+import { checkCamillaConfig } from './camilla-binary';
 
 // Configs shipped with this project (<install dir>/camilladsp); copied into CAMILLA_HOME on start
 const BUNDLED_CAMILLA_DIR = path.resolve(__dirname, '../../camilladsp');
 // Writable runtime location of the CamillaDSP configs
-const CAMILLA_HOME = process.env.CAMILLA_HOME || '/var/lib/beatnik-hardware-api/camilladsp';
+export const CAMILLA_HOME = process.env.CAMILLA_HOME || '/var/lib/beatnik-hardware-api/camilladsp';
 
 const CAMILLA_CONFIG_DIR = process.env.CAMILLA_CONFIG_DIR || path.join(CAMILLA_HOME, 'configs');
 const CAMILLA_CONFIG_PATH = process.env.CAMILLA_CONFIG_PATH || path.join(CAMILLA_CONFIG_DIR, 'client_config.yml');
@@ -162,6 +163,13 @@ export class CamillaService {
             throw new Error('Selected config is not a file');
         }
 
+        // Patch and validate before switching, so a rejected config never becomes active
+        if (hatId) {
+            await this.patchConfigFile(targetPath, hatId);
+        } else {
+            await this.assertValidConfig(targetPath);
+        }
+
         const temporaryLinkPath = `${this.configPath}.tmp`;
 
         try {
@@ -172,9 +180,16 @@ export class CamillaService {
 
         await fs.symlink(targetPath, temporaryLinkPath);
         await fs.rename(temporaryLinkPath, this.configPath);
+    }
 
-        if (hatId) {
-            await this.updateConfig(hatId);
+    /** Throws if CamillaDSP rejects the config. Skipped (with a warning) when the binary is missing. */
+    private async assertValidConfig(filePath: string, fileName = path.basename(filePath)): Promise<void> {
+        const check = await checkCamillaConfig(filePath);
+        if (check.valid === false) {
+            throw new Error(`Invalid CamillaDSP config ${fileName}: ${check.error}`);
+        }
+        if (check.valid === null) {
+            console.warn(`[Camilla] ${check.error}, ${fileName} was not validated`);
         }
     }
 
@@ -220,15 +235,27 @@ export class CamillaService {
     }
 
     /**
-     * Patched die camilladsp.yml um das richtige Ausgabegerät zu setzen.
+     * Patched die aktive Config um das richtige Ausgabegerät zu setzen.
      * Behält alle Filter/Mixer Einstellungen bei.
      */
     async updateConfig(hatId: string): Promise<void> {
+        // Write through the client_config.yml symlink to the selected config file
+        await this.patchConfigFile(await fs.realpath(this.configPath), hatId);
+    }
+
+    /**
+     * Sets the HAT's playback device in a config file. The result is validated with
+     * CamillaDSP first and only replaces the file if it is valid.
+     */
+    private async patchConfigFile(filePath: string, hatId: string): Promise<void> {
         const targetHat = SUPPORTED_HATS[hatId];
         if (!targetHat) throw new Error('Invalid HAT ID');
 
+        // Hidden and without .yml extension, so it never shows up in the config list
+        const temporaryPath = path.join(path.dirname(filePath), `.${path.basename(filePath)}.tmp`);
+
         try {
-            const fileContent = await fs.readFile(this.configPath, 'utf-8');
+            const fileContent = await fs.readFile(filePath, 'utf-8');
             const config = yaml.load(fileContent) as any;
 
             // Ensure devices structure exists
@@ -250,13 +277,19 @@ export class CamillaService {
 
             // YAML schreiben (mit breitem Limit um Umbrüche zu vermeiden)
             const newYaml = yaml.dump(config, { lineWidth: -1 });
-            await fs.writeFile(this.configPath, newYaml, 'utf-8');
+            await fs.writeFile(temporaryPath, newYaml, 'utf-8');
+            await this.assertValidConfig(temporaryPath, path.basename(filePath));
+            await fs.rename(temporaryPath, filePath);
 
             console.log(`CamillaDSP updated for HAT: ${hatId} -> Device: ${playbackDevice}`);
 
         } catch (error) {
+            await fs.rm(temporaryPath, { force: true });
             console.error('Fehler beim Update der CamillaDSP Config:', error);
-            throw new Error('Failed to update CamillaDSP config');
+            const reason = error instanceof Error && error.message.startsWith('Invalid CamillaDSP config')
+                ? error.message
+                : 'Failed to update CamillaDSP config';
+            throw new Error(reason);
         }
     }
 }

@@ -20,14 +20,14 @@ devices:
     type: Alsa
     channels: 2
     device: "hw:Loopback,1,0" # Capture from the virtual cable
-    format: S32LE
+    format: S32_LE
   playback:
     type: Alsa
     channels: 2
     # IMPORTANT: Change this to your actual sound card!
     # This example is for a HiFiBerry Amp4.
     device: "plughw:CARD=sndrpihifiberry,DEV=0"
-    format: S16LE
+    format: S16_LE
 
 # --- The Equalizer Filters ---
 # These filters are applied to both the Left and Right channels.
@@ -82,22 +82,20 @@ filters:
 pipeline:
   # Apply the full filter chain to the Left channel (0)
   - type: Filter
-    parameters:
-      channel: 0
-      names:
-        - MasterVolume
-        - Highpass
-        - TameBassBoom
-        - BoostMids
-        - TameTrebleHarshness
+    channels: [0]
+    names:
+      - MasterVolume
+      - Highpass
+      - TameBassBoom
+      - BoostMids
+      - TameTrebleHarshness
 
   # Apply the same full filter chain to the Right channel (1)
   - type: Filter
-    parameters:
-      channel: 1
-      names:
-        - MasterVolume
-        - Highpass
-        - TameBassBoom
-        - BoostMids
-        - TameTrebleHarshness
+    channels: [1]
+    names:
+      - MasterVolume
+      - Highpass
+      - TameBassBoom
+      - BoostMids
+      - TameTrebleHarshness

@@ -40,7 +40,7 @@ sudo rm -f /etc/avahi/services/beatnik-hardware.service
 dpkg -l beatnik-hardware-api            # should report no matching packages, or state "rc" after remove
 systemctl list-unit-files | grep beatnik-hardware   # should print nothing after purge
 ls /opt/beatnik-hardware-api             # should not exist
-curl http://localhost:3000/api/hardware/status       # should fail to connect
+curl http://localhost:4410/api/hardware/status       # should fail to connect
 ```
 
 ## Node.js

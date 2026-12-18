@@ -20,7 +20,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'hifiberry-dac8x': {
@@ -30,7 +30,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC8x',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'hifiberry-dacplus-std': {
@@ -40,7 +40,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC+', 
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'hifiberry-dacplus-pro': {
@@ -50,7 +50,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC+ Pro',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   
@@ -62,7 +62,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC+',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
 
@@ -73,7 +73,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC+ XR',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
 
@@ -84,7 +84,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC2 HD',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'hifiberry-dacplusadc': {
@@ -94,7 +94,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC+ ADC',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'hifiberry-dacplusadcpro': {
@@ -104,7 +104,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry DAC+ ADC Pro',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
 
@@ -117,7 +117,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry Amp', 
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'hifiberry-amp2': {
@@ -127,7 +127,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry Amp2', 
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'hifiberry-amp3': {
@@ -137,7 +137,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry Amp3',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'hifiberry-amp4pro': {
@@ -147,7 +147,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry Amp4 Pro',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
 
@@ -160,7 +160,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry Digi',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S24LE3'
+      format: 'S24_3_LE'
     }
   },
   'hifiberry-digi-pro': {
@@ -170,7 +170,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'HiFiBerry Digi+ Pro',
     camilla: {
       device: 'plughw:CARD=sndrpihifiberry,DEV=0',
-      format: 'S24LE3'
+      format: 'S24_3_LE'
     }
   },
 
@@ -183,7 +183,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     camilla: {
       // Not used as is: CamillaService.resolvePlaybackDevice picks vc4hdmi / vc4hdmi0 by name
       device: 'hdmi:1,0',
-      format: 'S16LE'
+      format: 'S16_LE'
     }
   },
   // Second HDMI port, only on boards where hasDualHdmi() is true
@@ -193,7 +193,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     overlay: '# Beatnik HDMI1',
     camilla: {
       device: 'hdmi:CARD=vc4hdmi1,DEV=0',
-      format: 'S16LE'
+      format: 'S16_LE'
     }
   },
 
@@ -204,7 +204,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'Pi-DAC PRO',
     camilla: {
       device: 'hw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'iqaudio-dac': {
@@ -214,7 +214,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'IQaudIO Limited',
     camilla: {
       device: 'hw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'iqaudio-digi': {
@@ -224,7 +224,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'IQaudIO Pi-Digi+',
     camilla: {
       device: 'hw:1,0',
-      format: 'S24LE3'
+      format: 'S24_3_LE'
     }
   },
   'iqaudio-codec': {
@@ -234,7 +234,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'IQaudIO Pi-Codec',
     camilla: {
       device: 'hw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'iqaudio-digiamp-plus': {
@@ -244,7 +244,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'IQaudIO Pi-DigiAMP+',
     camilla: {
       device: 'hw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'rpi-dacpro': {
@@ -254,7 +254,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'Raspberry Pi DAC Pro',
     camilla: {
       device: 'hw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'rpi-dacplus': {
@@ -264,7 +264,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'Raspberry Pi DAC+',
     camilla: {
       device: 'hw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'rpi-codeczero': {
@@ -274,7 +274,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'Raspberry Pi Codec Zero',
     camilla: {
       device: 'hw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'rpi-digiamp-plus': {
@@ -285,7 +285,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     eepromMatch: 'Raspberry Pi DigiAMP+',
     camilla: {
       device: 'hw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   'usb-dac': {
@@ -297,7 +297,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
       // (see CamillaService.resolvePlaybackDevice). plughw lets ALSA convert
       // format/rate/channels, since USB DACs differ in what they accept natively.
       device: 'plughw:1,0',
-      format: 'S32LE'
+      format: 'S32_LE'
     }
   },
   // Uses the ALSA card id "Headphones" (stable, unlike the card index).
@@ -308,7 +308,7 @@ export const SUPPORTED_HATS: Record<string, HatProfile> = {
     overlay: '# No HAT configured',
     camilla: {
       device: 'plughw:Headphones',
-      format: 'S16LE'
+      format: 'S16_LE'
     }
   }
 };

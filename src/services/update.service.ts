@@ -2,10 +2,11 @@ import { execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { promisify } from 'util';
+import { getCamillaBinary } from './camilla-binary';
 
 const execFileAsync = promisify(execFile);
 
-export type UpdateTarget = 'bleno' | 'controller' | 'api';
+export type UpdateTarget = 'bleno' | 'controller' | 'api' | 'raspotify';
 export type UpdateRequest = UpdateTarget | 'all';
 // Third-party audio components: version is reported, but they are not updated by this API
 export type ComponentTarget = 'camilladsp' | 'shairport-sync' | 'librespot' | 'snapserver' | 'snapclient';
@@ -46,10 +47,10 @@ const CONTROLLER_CONTAINER = process.env.CONTROLLER_CONTAINER || 'beatnik-contro
 const UPDATE_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_OUTPUT_CHARS = 4000;
 
-export const UPDATE_TARGETS: UpdateTarget[] = ['bleno', 'controller', 'api'];
+export const UPDATE_TARGETS: UpdateTarget[] = ['bleno', 'controller', 'raspotify', 'api'];
 
 // The API itself goes last because its update restarts this process
-const ALL_ORDER: UpdateTarget[] = ['bleno', 'controller', 'api'];
+const ALL_ORDER: UpdateTarget[] = ['bleno', 'controller', 'raspotify', 'api'];
 
 const DIRS = {
   controller: path.join(BEATNIK_HOME, 'beatnik-controller'),
@@ -68,6 +69,17 @@ const DEB_TARGETS: Partial<Record<UpdateTarget, DebTarget>> = {
   api: { packageName: 'beatnik-hardware-api', repo: 'byrdsandbytes/beatnik-hardware-api', detached: true },
 };
 
+// Targets installed from a third-party apt repository and upgraded with plain apt
+interface AptTarget {
+  packageName: string;
+  // Source list added by the vendor's install script; only this one is refreshed when it exists
+  sourceList: string;
+}
+
+const APT_TARGETS: Partial<Record<UpdateTarget, AptTarget>> = {
+  raspotify: { packageName: 'raspotify', sourceList: '/etc/apt/sources.list.d/raspotify.list' },
+};
+
 // Debian packages are checked first (in order), then the binary's version output
 interface ComponentSource {
   packages: string[];
@@ -76,9 +88,11 @@ interface ComponentSource {
 }
 
 const COMPONENTS: Record<ComponentTarget, ComponentSource> = {
-  camilladsp: { packages: ['camilladsp'], binary: 'camilladsp', versionArgs: ['--version'] },
+  // Bundled with the API package (bin/camilladsp), so it is updated together with `api`
+  camilladsp: { packages: [], binary: getCamillaBinary(), versionArgs: ['--version'] },
   'shairport-sync': { packages: ['shairport-sync'], binary: 'shairport-sync', versionArgs: ['-V'] },
-  librespot: { packages: ['raspotify', 'librespot'], binary: 'librespot', versionArgs: ['--version'] },
+  // The raspotify package (see APT_TARGETS) ships librespot; its own version is reported here
+  librespot: { packages: ['librespot'], binary: 'librespot', versionArgs: ['--version'] },
   snapserver: { packages: ['snapserver'], binary: 'snapserver', versionArgs: ['--version'] },
   snapclient: { packages: ['snapclient'], binary: 'snapclient', versionArgs: ['--version'] },
 };
@@ -128,12 +142,9 @@ export class UpdateService {
   private async assertAvailable(target: UpdateTarget): Promise<void> {
     if (target === 'controller') return; // Docker only needs the container, not a directory
 
-    if (DEB_TARGETS[target]) {
-      const { packageName } = DEB_TARGETS[target]!;
-      if (!(await this.getInstalledVersion(packageName))) {
-        throw new UpdateError(`Cannot update ${target}: package ${packageName} is not installed`, 404);
-      }
-      return;
+    const packageName = DEB_TARGETS[target]?.packageName ?? APT_TARGETS[target]?.packageName;
+    if (packageName && !(await this.getInstalledVersion(packageName))) {
+      throw new UpdateError(`Cannot update ${target}: package ${packageName} is not installed`, 404);
     }
   }
 
@@ -187,7 +198,20 @@ export class UpdateService {
         return this.updateDeb(target);
       case 'controller':
         return this.updateController();
+      case 'raspotify':
+        return this.updateApt(target);
     }
+  }
+
+  /** Runs apt-get non-interactively with root privileges (via sudo when not already root). */
+  private async apt(args: string[]) {
+    const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+    const sudo = isRoot ? [] : ['sudo', '-n'];
+    const [file, ...prefix] = [...sudo, 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get'];
+    return execFileAsync(file, [...prefix, ...args], {
+      timeout: UPDATE_TIMEOUT_MS,
+      maxBuffer: 10 * 1024 * 1024,
+    });
   }
 
   /** Runs docker with root privileges (via sudo when not already root). */
@@ -273,7 +297,7 @@ export class UpdateService {
   }
 
   /**
-   * Installed versions of the API, bleno (Debian packages), the controller (Docker image)
+   * Installed versions of the API, bleno, raspotify (Debian packages), the controller (Docker image)
    * and the audio components (CamillaDSP, Shairport Sync, librespot, Snapserver, Snapclient).
    */
   async getVersions(): Promise<VersionInfo[]> {
@@ -284,9 +308,9 @@ export class UpdateService {
   }
 
   private async getVersion(target: UpdateTarget): Promise<VersionInfo> {
-    const deb = DEB_TARGETS[target];
-    if (deb) {
-      let version = await this.getInstalledVersion(deb.packageName);
+    const packageName = DEB_TARGETS[target]?.packageName ?? APT_TARGETS[target]?.packageName;
+    if (packageName) {
+      let version = await this.getInstalledVersion(packageName);
       if (!version && target === 'api') {
         // Not installed as a package (e.g. source install): use package.json
         version = await this.getPackageJsonVersion();
@@ -435,14 +459,41 @@ export class UpdateService {
       };
     }
 
-    const [file, ...prefix] = [...sudo, 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get'];
-    const { stdout, stderr } = await execFileAsync(file, [...prefix, ...aptArgs], {
-      timeout: UPDATE_TIMEOUT_MS,
-      maxBuffer: 10 * 1024 * 1024,
-    });
+    const { stdout, stderr } = await this.apt(aptArgs);
     return {
       message: `${deb.packageName} updated ${installed} -> ${latest.version}`,
       output: tail(`${stdout}\n${stderr}`),
+    };
+  }
+
+  /**
+   * Refreshes the package's apt repository and upgrades it in place with apt, which
+   * restarts its service (same as the vendor's install instructions).
+   */
+  private async updateApt(target: UpdateTarget) {
+    const { packageName, sourceList } = APT_TARGETS[target]!;
+    const installed = await this.getInstalledVersion(packageName);
+
+    // Refresh only the package's own repository when its source list exists: a full
+    // `apt-get update` is slower and fails when any other repository is unreachable
+    const hasSourceList = await fs.access(sourceList).then(() => true, () => false);
+    const update = await this.apt(
+      hasSourceList
+        ? ['update', '-o', `Dir::Etc::sourcelist=${sourceList}`, '-o', 'Dir::Etc::sourceparts=-', '-o', 'APT::Get::List-Cleanup=0']
+        : ['update']
+    );
+    const install = await this.apt([
+      'install', '-y', '--only-upgrade',
+      '-o', 'Dpkg::Options::=--force-confold', // keep the locally edited /etc/raspotify/conf, no prompt
+      packageName,
+    ]);
+
+    const current = await this.getInstalledVersion(packageName);
+    return {
+      message: current === installed
+        ? `${packageName} is already up to date (${installed})`
+        : `${packageName} updated ${installed} -> ${current}`,
+      output: tail(`${update.stdout}\n${update.stderr}\n${install.stdout}\n${install.stderr}`),
     };
   }
 }
