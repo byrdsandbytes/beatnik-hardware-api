@@ -7,7 +7,7 @@ export async function updateRoutes(fastify: FastifyInstance) {
     return { busy: updateService.isBusy(), targets: updateService.getStatus() };
   });
 
-  // Installed versions of api, bleno, controller and the audio components
+  // Installed versions of api, bleno, controller, raspotify and the audio components
   fastify.get('/versions', async (request, reply) => {
     try {
       return { versions: await updateService.getVersions() };
@@ -17,7 +17,7 @@ export async function updateRoutes(fastify: FastifyInstance) {
     }
   });
 
-  // Start an update in the background: bleno | controller | api | all
+  // Start an update in the background: bleno | controller | raspotify | api | all
   fastify.post<{ Params: { target: string } }>('/:target', async (request, reply) => {
     const { target } = request.params;
     if (target !== 'all' && !UPDATE_TARGETS.includes(target as any)) {

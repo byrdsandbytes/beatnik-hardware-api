@@ -29,8 +29,8 @@ export type CamillaInstance = 'playback' | 'preamp';
 })
 export class CamillaService {
   // TODO: Update this URL to point to your Raspberry Pi's IP address and port
-  // e.g., 'http://192.168.1.100:3000/api/hardware/camilla'
-  private apiUrl = 'http://localhost:3000/api/hardware/camilla';
+  // e.g., 'http://192.168.1.100:4410/api/hardware/camilla'
+  private apiUrl = 'http://localhost:4410/api/hardware/camilla';
 
   constructor(private http: HttpClient) {}
 

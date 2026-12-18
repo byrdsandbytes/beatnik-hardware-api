@@ -79,7 +79,7 @@ sudo systemctl enable --now --no-block beatnik-hardware.service camilladsp.servi
 ```bash
 cd /opt/beatnik-hardware-api && git log --oneline -1   # the commit you are testing
 sudo systemctl status beatnik-hardware.service --no-pager
-curl http://localhost:3000/api/hardware/status
+curl http://localhost:4410/api/hardware/status
 ```
 
 Logs:
@@ -227,7 +227,7 @@ The install script enables and starts all three services. If the install hangs, 
 Select your soundcard once more in the app, or apply it with the API. The released version then writes its own playback device into the CamillaDSP config:
 
 ```bash
-curl -X POST http://localhost:3000/api/hardware/apply -H 'Content-Type: application/json' -d '{"hatId":"<your-soundcard-id>"}'
+curl -X POST http://localhost:4410/api/hardware/apply -H 'Content-Type: application/json' -d '{"hatId":"<your-soundcard-id>"}'
 ```
 
 Reboot if the API reports `"rebootRequired": true` and the soundcard is different from before.
@@ -238,5 +238,5 @@ Reboot if the API reports `"rebootRequired": true` and the soundcard is differen
 dpkg -l beatnik-hardware-api                     # state "ii" and the version you installed
 ls /opt/beatnik-hardware-api                     # dist, node_modules, package.json, camilladsp; no .git
 systemctl status beatnik-hardware.service camilladsp.service --no-pager
-curl http://localhost:3000/api/hardware/status
+curl http://localhost:4410/api/hardware/status
 ```

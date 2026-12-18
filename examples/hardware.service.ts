@@ -67,9 +67,9 @@ export interface ApplyResponse {
 })
 export class HardwareService {
   // TODO: Update this URL to point to your Raspberry Pi's IP address and port
-  // e.g., 'http://192.168.1.100:3000/api/hardware'
+  // e.g., 'http://192.168.1.100:4410/api/hardware'
   // Or use a proxy.conf.json in Angular to forward /api requests
-  private apiUrl = 'http://localhost:3000/api/hardware';
+  private apiUrl = 'http://localhost:4410/api/hardware';
 
   constructor(private http: HttpClient) {}
 

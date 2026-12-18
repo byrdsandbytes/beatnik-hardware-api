@@ -27,7 +27,7 @@ npm install
 
 ```text
 src/
-  server.ts          Fastify entry point (port 3000), route registration, mDNS start/stop
+  server.ts          Fastify entry point (port 4410, deprecated 3000), route registration, mDNS start/stop
   routes/            HTTP routes: audio (/api/hardware), system, snapcast, update
   services/          Business logic: config.txt, CamillaDSP, HAT detection, mDNS, updates
   types/hats.ts      Supported audio HATs
@@ -42,11 +42,11 @@ beatnik-hardware.service   systemd unit template
 npm run dev
 ```
 
-This starts the server with `ts-node-dev` (auto-restart on file changes, type checking skipped) on `http://0.0.0.0:3000`.
+This starts the server with `ts-node-dev` (auto-restart on file changes, type checking skipped) on `http://0.0.0.0:4410` (and on the deprecated port 3000, see the README).
 
 Check that it is running:
 ```bash
-curl http://localhost:3000/api/system/info
+curl http://localhost:4410/api/system/info
 ```
 
 ### Run Locally Without a Pi

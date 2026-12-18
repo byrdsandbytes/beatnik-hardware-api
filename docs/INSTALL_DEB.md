@@ -75,7 +75,7 @@ Then install the package as above; it replaces the old service file.
 
 ```bash
 sudo systemctl status beatnik-hardware.service
-curl http://localhost:3000/api/hardware/status
+curl http://localhost:4410/api/hardware/status
 ```
 
 Logs:

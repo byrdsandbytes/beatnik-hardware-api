@@ -25,7 +25,7 @@ dpkg replaces the files in `/opt/beatnik-hardware-api`, and the post-install scr
 ```bash
 dpkg-query -W beatnik-hardware-api
 sudo systemctl status beatnik-hardware.service
-curl http://localhost:3000/api/hardware/status
+curl http://localhost:4410/api/hardware/status
 ```
 
 ## Your service file changes

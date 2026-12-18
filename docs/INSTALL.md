@@ -114,5 +114,5 @@ sudo systemctl status beatnik-hardware.service
 
 You can also test the hardware status endpoint:
 ```bash
-curl http://localhost:3000/api/hardware/status
+curl http://localhost:4410/api/hardware/status
 ```

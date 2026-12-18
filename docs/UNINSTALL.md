@@ -56,7 +56,7 @@ rm -f /tmp/beatnik-api-update.sh
 systemctl list-unit-files | grep beatnik-hardware
 
 # Should fail to connect
-curl http://localhost:3000/api/hardware/status
+curl http://localhost:4410/api/hardware/status
 ```
 
 ---

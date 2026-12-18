@@ -12,6 +12,9 @@ Restart=always
 Environment=NODE_ENV=production
 # Optional: Pfad zur config.txt überschreiben falls nötig
 # Environment=CONFIG_PATH=/boot/firmware/config.txt
+# Optional: Ports (default 4410; 3000 is a deprecated alias until end of 2027, 0 disables it)
+# Environment=PORT=4410
+# Environment=LEGACY_PORT=0
 
 [Install]
 WantedBy=multi-user.target

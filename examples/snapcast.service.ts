@@ -17,9 +17,9 @@ export interface SnapcastActionResponse extends SnapcastStatus {
 })
 export class SnapcastService {
   // TODO: Update this URL to point to your Raspberry Pi's IP address and port
-  // e.g., 'http://192.168.1.100:3000/api/snapcast'
+  // e.g., 'http://192.168.1.100:4410/api/snapcast'
   // Or use a proxy.conf.json in Angular to forward /api requests
-  private apiUrl = 'http://localhost:3000/api/snapcast';
+  private apiUrl = 'http://localhost:4410/api/snapcast';
 
   constructor(private http: HttpClient) {}
 
