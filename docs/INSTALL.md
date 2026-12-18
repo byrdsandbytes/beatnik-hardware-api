@@ -87,7 +87,7 @@ sudo systemctl start beatnik-hardware.service
 
 To make future updates completely seamless, the `setup.sh` script is designed to also act as an updater. 
 
-Whenever a new version (`vX.X.X`) is tagged and pushed to GitHub, an automated CI/CD pipeline (GitHub Actions) instantly builds a new release artifact. You can easily pull this update onto your Raspberry Pi by running the local setup script again:
+Whenever a new version (`vX.X.X`) is tagged and pushed to GitHub, an automated CI/CD pipeline (GitHub Actions) builds a new artifact and publishes it as a pre-release. Once it has been promoted to a release on GitHub, you can pull the update onto your Raspberry Pi by running the local setup script again:
 
 ```bash
 cd ~/beatnik-hardware-api

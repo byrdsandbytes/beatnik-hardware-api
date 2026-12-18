@@ -151,7 +151,7 @@ Then set up the systemd service as in step 6.
 
 ### Publishing a Release
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`) whenever a tag starting with `v` is pushed. The workflow runs `npm ci` and `npm run pack-pi`, then attaches `beatnik-hardware-api.tar.gz` to the GitHub release. It also checks every bundled CamillaDSP config with the version pinned in `CAMILLADSP_VERSION` (`scripts/check-camilla-configs.sh`), and builds `beatnik-hardware-api_<version>_arm64.deb` (app and production `node_modules` in `/opt/beatnik-hardware-api`, CamillaDSP in `/opt/beatnik-hardware-api/bin`, systemd units in `/etc/systemd/system`; `postinst` migrates the CamillaDSP configs, then enables and starts the services). Install it with `sudo apt-get install ./beatnik-hardware-api_<version>_arm64.deb`; it requires `nodejs >= 22` at `/usr/bin/node`.
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) whenever a tag starting with `v` is pushed; the tag must match the version in `package.json`. The workflow publishes the build as a **pre-release**; promoting it to a release is a manual step on GitHub. The workflow runs `npm ci` and `npm run pack-pi`, then attaches `beatnik-hardware-api.tar.gz` to the GitHub release. It also checks every bundled CamillaDSP config with the version pinned in `CAMILLADSP_VERSION` (`scripts/check-camilla-configs.sh`), and builds `beatnik-hardware-api_<version>_arm64.deb` (app and production `node_modules` in `/opt/beatnik-hardware-api`, CamillaDSP in `/opt/beatnik-hardware-api/bin`, systemd units in `/etc/systemd/system`; `postinst` migrates the CamillaDSP configs, then enables and starts the services). Install it with `sudo apt-get install ./beatnik-hardware-api_<version>_arm64.deb`; it requires `nodejs >= 22` at `/usr/bin/node`.
 
 To update CamillaDSP, change `CAMILLADSP_VERSION`, run `scripts/fetch-camilladsp.sh linux-amd64 /tmp/cdsp` (or the asset for your machine, e.g. `linux-aarch64`) and `scripts/check-camilla-configs.sh /tmp/cdsp/camilladsp`, and adapt the configs and the migration in `src/services/camilla-migration.ts` if the config format changed.
 
@@ -163,7 +163,10 @@ npm version patch   # or minor / major; creates a commit and a vX.Y.Z tag
 git push && git push --tags
 ```
 
-Devices pick up the new release the next time they run `setup.sh` (or the update route).
+3. Wait for the workflow, then test the pre-release on a device (download the `.deb` from the pre-release and install it as in [UPDATING_DEB.md](UPDATING_DEB.md)).
+4. On GitHub, edit the pre-release, untick "Set as a pre-release" and tick "Set as the latest release".
+
+Devices only see promoted releases: `setup.sh` and the `/api/update/api` route resolve `releases/latest`, which skips pre-releases. They pick up the new release the next time they run `setup.sh` (or the update route).
 
 ## Uninstalling
 

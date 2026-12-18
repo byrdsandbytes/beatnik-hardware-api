@@ -96,4 +96,4 @@ CONFIG_PATH=./test-config.txt CAMILLA_CONFIG_DIR=./test-camilla-configs CAMILLA_
 ## Notes
 
 - Applying a HAT overwrites `config.txt` and the active CamillaDSP config; back up existing configs before use.
-- Release artifacts are built automatically via GitHub Actions on version tags (see [Releases](https://github.com/byrdsandbytes/beatnik-hardware-api/releases)).
+- Release artifacts are built automatically via GitHub Actions on version tags and published as pre-releases; promoting one to a release (which devices then install) is a manual step (see [Releases](https://github.com/byrdsandbytes/beatnik-hardware-api/releases)).

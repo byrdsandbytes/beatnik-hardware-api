@@ -1,4 +1,11 @@
 name: Build and Release
+# Release flow:
+#   1. `npm version patch|minor|major` bumps package.json and creates the vX.Y.Z commit and tag;
+#      `git push && git push --tags` publishes them.
+#   2. This workflow builds the artifacts and publishes them as a *pre-release*.
+#   3. Promote the pre-release to a release on GitHub once it has been tested on a device.
+# Devices only see promoted releases: setup.sh and POST /api/update/api resolve
+# `releases/latest`, which skips pre-releases and drafts.
 on:
   push:
     tags:
@@ -12,12 +19,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          
+
+      # `npm version` keeps tag and package.json in sync; this catches tags created any other way,
+      # so the version in the .deb always matches the release it is attached to
+      - name: Check tag matches package.json version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}"
+            exit 1
+          fi
+
       - name: Install dependencies and build
         run: |
           npm ci
@@ -90,9 +107,12 @@ jobs:
 
           dpkg-deb --root-owner-group --build $ROOT beatnik-hardware-api_${VERSION}_arm64.deb
 
-      - name: Upload Release Assets
-        uses: softprops/action-gh-release@v1
+      # Always a pre-release: promoting it to the release that devices install is a manual step
+      - name: Create pre-release
+        uses: softprops/action-gh-release@v2
         with:
+          prerelease: true
+          generate_release_notes: true
           files: |
             beatnik-hardware-api.tar.gz
             beatnik-hardware-api_*_arm64.deb
