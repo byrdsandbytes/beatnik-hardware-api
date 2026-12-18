@@ -1,6 +1,11 @@
 import { FastifyInstance } from 'fastify';
 import { UPDATE_TARGETS, UpdateError, UpdateRequest, updateService } from '../services/update.service';
 
+// Query flag parsing: ?prerelease=true or ?prerelease=1
+function isTrue(value: unknown): boolean {
+  return value === 'true' || value === '1' || value === true;
+}
+
 export async function updateRoutes(fastify: FastifyInstance) {
   // State of the last update per target
   fastify.get('/status', async () => {
@@ -18,8 +23,10 @@ export async function updateRoutes(fastify: FastifyInstance) {
   });
 
   // Start an update in the background: bleno | controller | raspotify | api | all
-  fastify.post<{ Params: { target: string } }>('/:target', async (request, reply) => {
+  // ?prerelease=true also considers GitHub pre-releases for the Debian package targets (bleno, api)
+  fastify.post<{ Params: { target: string }; Querystring: { prerelease?: string } }>('/:target', async (request, reply) => {
     const { target } = request.params;
+    const prerelease = isTrue(request.query.prerelease);
     if (target !== 'all' && !UPDATE_TARGETS.includes(target as any)) {
       return reply.code(400).send({
         error: `Unknown target "${target}". Use one of: ${[...UPDATE_TARGETS, 'all'].join(', ')}`,
@@ -27,11 +34,12 @@ export async function updateRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      const targets = await updateService.start(target as UpdateRequest);
+      const targets = await updateService.start(target as UpdateRequest, { prerelease });
       return reply.code(202).send({
         success: true,
-        message: `Update started for: ${targets.join(', ')}`,
+        message: `Update started for: ${targets.join(', ')}${prerelease ? ' (pre-releases included)' : ''}`,
         targets,
+        prerelease,
       });
     } catch (error) {
       if (error instanceof UpdateError) {
