@@ -25,9 +25,18 @@ export interface VersionInfo {
 
 export type UpdateState = 'idle' | 'running' | 'success' | 'failed';
 
+// Options for one update run. `prerelease` applies to the Debian package targets (bleno, api):
+// they then consider GitHub pre-releases as well, otherwise only the promoted latest release.
+export interface UpdateOptions {
+  prerelease: boolean;
+}
+
+export const DEFAULT_UPDATE_OPTIONS: UpdateOptions = { prerelease: false };
+
 export interface UpdateStatus {
   target: UpdateTarget;
   state: UpdateState;
+  prerelease?: boolean; // Debian package targets: whether pre-releases were considered
   startedAt?: string;
   finishedAt?: string;
   message?: string;
@@ -68,6 +77,35 @@ const DEB_TARGETS: Partial<Record<UpdateTarget, DebTarget>> = {
   bleno: { packageName: 'beatnik-bleno', repo: 'byrdsandbytes/beatnik-bleno', detached: false },
   api: { packageName: 'beatnik-hardware-api', repo: 'byrdsandbytes/beatnik-hardware-api', detached: true },
 };
+
+interface GitHubRelease {
+  tag_name: string;
+  draft: boolean;
+  prerelease: boolean;
+  assets: { name: string; browser_download_url: string }[];
+}
+
+/**
+ * Compares two version strings (an optional leading `v` is ignored) part by part:
+ * numeric parts numerically, anything else as text. Like semver, a version with a
+ * textual suffix (`1.0.0-beta.1`) is lower than the same version without it (`1.0.0`),
+ * while an extra numeric part is higher (`0.8.6.1` > `0.8.6`). Returns <0, 0 or >0.
+ */
+export function compareVersions(a: string, b: string): number {
+  const parts = (v: string) => v.replace(/^v/, '').split(/[.\-+]/);
+  const isNum = (p: string) => /^\d+$/.test(p);
+  const pa = parts(a);
+  const pb = parts(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i];
+    const y = pb[i];
+    if (x === undefined) return isNum(y) ? -1 : 1;
+    if (y === undefined) return isNum(x) ? 1 : -1;
+    const diff = isNum(x) && isNum(y) ? Number(x) - Number(y) : x.localeCompare(y);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
 
 // Targets installed from a third-party apt repository and upgraded with plain apt
 interface AptTarget {
@@ -121,7 +159,7 @@ export class UpdateService {
    * Validates the request and starts the update in the background.
    * Returns the targets that will be updated.
    */
-  async start(request: UpdateRequest): Promise<UpdateTarget[]> {
+  async start(request: UpdateRequest, options: UpdateOptions = DEFAULT_UPDATE_OPTIONS): Promise<UpdateTarget[]> {
     if (this.busy) {
       throw new UpdateError('An update is already running', 409);
     }
@@ -135,7 +173,7 @@ export class UpdateService {
     for (const target of targets) {
       this.statuses.set(target, { target, state: 'idle' });
     }
-    void this.runSequence(targets);
+    void this.runSequence(targets, options);
     return targets;
   }
 
@@ -148,10 +186,10 @@ export class UpdateService {
     }
   }
 
-  private async runSequence(targets: UpdateTarget[]): Promise<void> {
+  private async runSequence(targets: UpdateTarget[], options: UpdateOptions): Promise<void> {
     try {
       for (const target of targets) {
-        const ok = await this.runTarget(target);
+        const ok = await this.runTarget(target, options);
         if (!ok) break;
       }
     } finally {
@@ -159,16 +197,17 @@ export class UpdateService {
     }
   }
 
-  private async runTarget(target: UpdateTarget): Promise<boolean> {
+  private async runTarget(target: UpdateTarget, options: UpdateOptions): Promise<boolean> {
     const status: UpdateStatus = {
       target,
       state: 'running',
       startedAt: new Date().toISOString(),
+      ...(DEB_TARGETS[target] ? { prerelease: options.prerelease } : {}),
     };
     this.statuses.set(target, status);
 
     try {
-      const result = await this.execute(target);
+      const result = await this.execute(target, options);
       Object.assign(status, { state: 'success', ...result });
       return true;
     } catch (error: any) {
@@ -191,11 +230,11 @@ export class UpdateService {
     return error instanceof Error ? error.message.split('\n')[0] : 'Update failed';
   }
 
-  private async execute(target: UpdateTarget): Promise<{ message: string; output?: string }> {
+  private async execute(target: UpdateTarget, options: UpdateOptions): Promise<{ message: string; output?: string }> {
     switch (target) {
       case 'bleno':
       case 'api':
-        return this.updateDeb(target);
+        return this.updateDeb(target, options.prerelease);
       case 'controller':
         return this.updateController();
       case 'raspotify':
@@ -384,9 +423,21 @@ export class UpdateService {
     return stdout.trim();
   }
 
-  /** Finds the latest release and the .deb asset matching this device's architecture. */
-  private async getLatestDeb(target: DebTarget): Promise<{ version: string; name: string; url: string }> {
-    const response = await fetch(`https://api.github.com/repos/${target.repo}/releases/latest`, {
+  /**
+   * Finds the newest release and the .deb asset matching this device's architecture.
+   * By default this is GitHub's "latest" release, which excludes pre-releases and drafts
+   * (the release workflow publishes every build as a pre-release; promoting it is manual).
+   * With `prerelease` the highest version among all published releases is used instead, so
+   * a promoted release that is newer than every pre-release still wins.
+   */
+  private async getLatestDeb(
+    target: DebTarget,
+    prerelease: boolean
+  ): Promise<{ version: string; name: string; url: string; prerelease: boolean }> {
+    const url = prerelease
+      ? `https://api.github.com/repos/${target.repo}/releases?per_page=30`
+      : `https://api.github.com/repos/${target.repo}/releases/latest`;
+    const response = await fetch(url, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'beatnik-hardware-api' },
       signal: AbortSignal.timeout(30_000),
     });
@@ -394,10 +445,12 @@ export class UpdateService {
       throw new Error(`GitHub release lookup failed (HTTP ${response.status})`);
     }
 
-    const release = (await response.json()) as {
-      tag_name: string;
-      assets: { name: string; browser_download_url: string }[];
-    };
+    const body = (await response.json()) as GitHubRelease | GitHubRelease[];
+    const candidates = (Array.isArray(body) ? body : [body]).filter((r) => !r.draft);
+    const release = candidates.sort((a, b) => compareVersions(b.tag_name, a.tag_name))[0];
+    if (!release) {
+      throw new Error(`No published release found for ${target.repo}`);
+    }
     const version = release.tag_name.replace(/^v/, '');
     const arch = await this.getArchitecture();
     const asset = release.assets.find(
@@ -406,7 +459,7 @@ export class UpdateService {
     if (!asset) {
       throw new Error(`No ${target.packageName} .deb for ${arch} found in release ${release.tag_name}`);
     }
-    return { version, name: asset.name, url: asset.browser_download_url };
+    return { version, name: asset.name, url: asset.browser_download_url, prerelease: release.prerelease };
   }
 
   private async download(url: string, name: string): Promise<string> {
@@ -426,13 +479,20 @@ export class UpdateService {
    * Downloads the latest release .deb and installs it with apt, which upgrades the
    * package in place and restarts its service (same as the manual update guides).
    */
-  private async updateDeb(target: UpdateTarget) {
+  private async updateDeb(target: UpdateTarget, prerelease: boolean) {
     const deb = DEB_TARGETS[target]!;
     const installed = await this.getInstalledVersion(deb.packageName);
-    const latest = await this.getLatestDeb(deb);
+    const latest = await this.getLatestDeb(deb, prerelease);
+    const label = latest.prerelease ? `pre-release ${latest.version}` : latest.version;
 
     if (installed === latest.version) {
-      return { message: `${deb.packageName} is already up to date (${installed})` };
+      return { message: `${deb.packageName} is already up to date (${label})` };
+    }
+    // apt refuses downgrades; typically a device on a pre-release asked for the promoted release
+    if (installed && compareVersions(installed, latest.version) > 0) {
+      return {
+        message: `${deb.packageName} ${installed} is newer than the ${prerelease ? 'newest' : 'latest promoted'} release (${label}), nothing to do`,
+      };
     }
 
     const filePath = await this.download(latest.url, latest.name);
@@ -454,14 +514,14 @@ export class UpdateService {
         { timeout: 30_000 }
       );
       return {
-        message: `Updating ${deb.packageName} ${installed} -> ${latest.version}. The service will restart shortly.`,
+        message: `Updating ${deb.packageName} ${installed} -> ${label}. The service will restart shortly.`,
         output: `Running as systemd unit ${unit}. Follow with: journalctl -u ${unit}`,
       };
     }
 
     const { stdout, stderr } = await this.apt(aptArgs);
     return {
-      message: `${deb.packageName} updated ${installed} -> ${latest.version}`,
+      message: `${deb.packageName} updated ${installed} -> ${label}`,
       output: tail(`${stdout}\n${stderr}`),
     };
   }
