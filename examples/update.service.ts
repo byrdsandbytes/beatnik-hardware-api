@@ -9,6 +9,7 @@ export type UpdateState = 'idle' | 'running' | 'success' | 'failed';
 export interface UpdateStatus {
   target: UpdateTarget;
   state: UpdateState;
+  prerelease?: boolean; // bleno and api only: whether pre-releases were considered
   startedAt?: string;
   finishedAt?: string;
   message?: string;
@@ -41,6 +42,16 @@ export interface StartUpdateResponse {
   success: boolean;
   message: string;
   targets: UpdateTarget[];
+  prerelease: boolean; // Echo of the request option
+}
+
+export interface UpdateOptions {
+  /**
+   * Also consider GitHub pre-releases for 'bleno' and 'api'. Every build is published as a
+   * pre-release first and promoted manually; by default only promoted releases are installed.
+   * Ignored by 'controller' and 'raspotify'.
+   */
+  prerelease?: boolean;
 }
 
 @Injectable({
@@ -77,9 +88,12 @@ export class UpdateService {
    * - 'raspotify' upgrades the raspotify package from its apt repository (404 if the package is not installed).
    * - 'all' runs bleno, controller, raspotify and api in that order; it stops at the first failure.
    * Responds with 409 if another update is already running.
+   * With { prerelease: true } the Debian package targets also install pre-releases (beta channel).
+   * If the installed version is newer than the chosen release, nothing is installed (no downgrade).
    */
-  update(target: UpdateTarget | 'all'): Observable<StartUpdateResponse> {
-    return this.http.post<StartUpdateResponse>(`${this.apiUrl}/${target}`, {});
+  update(target: UpdateTarget | 'all', options: UpdateOptions = {}): Observable<StartUpdateResponse> {
+    const params = options.prerelease ? { prerelease: 'true' } : {};
+    return this.http.post<StartUpdateResponse>(`${this.apiUrl}/${target}`, {}, { params });
   }
 
   /**

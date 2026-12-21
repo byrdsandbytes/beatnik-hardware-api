@@ -55,19 +55,25 @@ See `examples/system.service.ts` for an Angular client.
 | POST | `/disable` | Disable Snapserver and the CamillaDSP preamp |
 | POST | `/restart-server` | Restart Snapserver |
 | POST | `/restart-client` | Restart Snapclient |
+| GET | `/shairport/config` | Shairport Sync settings of Snapserver's AirPlay sources: `{ path, exists, settings, editable }` |
+| PUT | `/shairport/config` | Change settings: `{ "ignore_volume_control": "no", "volume_range_db": 60 }`. Restarts Snapserver if it is running (`?restart=false` skips that) |
+
+Snapserver starts its own Shairport Sync instances with `-c /etc/shairport-snapcast.conf` (see [examples/configs/snapserver.conf](examples/configs/snapserver.conf)), so that file, not `/etc/shairport-sync.conf`, applies to AirPlay on a Beatnik server. The API edits its `general` group only: existing settings are rewritten in place, new ones appended, `null` removes a setting (Shairport Sync then uses its default); everything else in the file is kept. `settings` returns the whole group as it is in the file, `editable` lists the settings `PUT` accepts with their type, range or allowed values (`ignore_volume_control`, `volume_control_profile`, `volume_range_db`, `volume_max_db`, `default_airplay_volume`, `interpolation`, `playback_mode`, `drift_tolerance_in_seconds`, `resync_threshold_in_seconds`, `audio_backend_latency_offset_in_seconds`, `audio_backend_buffer_desired_length_in_seconds`). Other keys are rejected with `400`. A missing file is created. Override the path with the `SHAIRPORT_CONFIG_PATH` env var. See `examples/snapcast.service.ts` for an Angular client.
 
 ### Update (`/api/update`)
 Updates run in the background (`202 Accepted`); poll `/status`. Only one update runs at a time (`409` otherwise). `bleno`, `api` and `raspotify` require the Debian package to be installed (`404` otherwise); the controller repository is expected in `$BEATNIK_HOME` (default `/home/beatnik`). CamillaDSP and its configs ship with the API package, so updating `api` also updates CamillaDSP; there is no separate CamillaDSP update.
 
+Every build is published on GitHub as a **pre-release** and promoted to a release manually. By default `bleno` and `api` install the latest promoted release. With `?prerelease=true` on the `POST` they install the newest published release, pre-release or not (beta channel). A newer installed version is never downgraded; the status then says so. `controller` and `raspotify` ignore the flag.
+
 | Method | Path | Description |
 |---|---|---|
 | GET | `/versions` | `{ versions[] }` – installed version of `api`, `bleno`, `raspotify` (Debian packages) and `controller` (Docker image tag or `org.opencontainers.image.version` label, plus `image` and `imageId`), and of the audio components `camilladsp`, `shairport-sync`, `librespot` (the binary shipped by `raspotify`), `snapserver`, `snapclient` (Debian package version, else parsed from the binary's `--version` output). `camilladsp` is the binary bundled with the API package. `updatable` is `true` only for `api`, `bleno`, `controller` and `raspotify`; `installed: false` / `version: null` if missing |
-| GET | `/status` | `{ busy, targets[] }` – state and log tail of the last update per target |
-| POST | `/bleno` | Install the latest `beatnik-bleno` `.deb` release with apt (skipped if already up to date) |
+| GET | `/status` | `{ busy, targets[] }` – state and log tail of the last update per target; `prerelease` on `bleno`/`api` tells whether pre-releases were considered |
+| POST | `/bleno` | Install the latest `beatnik-bleno` `.deb` release with apt (skipped if already up to date). `?prerelease=true` includes pre-releases |
 | POST | `/controller` | `docker compose pull` + `docker compose up -d` in `~/beatnik-controller` (recreates the container if the image changed). Without a `docker-compose.yml` it only runs `docker pull` on the image of the `beatnik-controller` container |
 | POST | `/raspotify` | `apt-get update` (only the raspotify repository, if `/etc/apt/sources.list.d/raspotify.list` exists) + `apt-get install --only-upgrade raspotify`; keeps the local `/etc/raspotify/conf` |
-| POST | `/api` | Install the latest `beatnik-hardware-api` `.deb` release with apt in a transient systemd unit (the service restarts) |
-| POST | `/all` | All of the above in order (`bleno`, `controller`, `raspotify`, `api`), API last |
+| POST | `/api` | Install the latest `beatnik-hardware-api` `.deb` release with apt in a transient systemd unit (the service restarts). `?prerelease=true` includes pre-releases |
+| POST | `/all` | All of the above in order (`bleno`, `controller`, `raspotify`, `api`), API last. `?prerelease=true` applies to `bleno` and `api` |
 
 Optional env vars: `BEATNIK_USER`, `BEATNIK_HOME`, `CONTROLLER_CONTAINER`, `CONTROLLER_IMAGE`. See `examples/update.service.ts` for an Angular client.
 
@@ -90,7 +96,9 @@ mkdir -p test-camilla-configs
 touch test-camilla-configs/profile-a.yml
 ln -sf ./test-camilla-configs/profile-a.yml test-camilla.yml
 
-CONFIG_PATH=./test-config.txt CAMILLA_CONFIG_DIR=./test-camilla-configs CAMILLA_CONFIG_PATH=./test-camilla.yml npm run dev
+cp examples/configs/shairport-snapcast.conf test-shairport.conf
+
+CONFIG_PATH=./test-config.txt CAMILLA_CONFIG_DIR=./test-camilla-configs CAMILLA_CONFIG_PATH=./test-camilla.yml SHAIRPORT_CONFIG_PATH=./test-shairport.conf npm run dev
 ```
 
 ## Notes
